@@ -1,0 +1,54 @@
+[project]
+name = "ai-toolkit"
+version = "0.1.0"
+description = "Reusable toolkit for building production AI agent systems: agentic RAG, MCP servers, skills, evaluation, security and monitoring. Reference app: ADV Copilot."
+readme = "README.md"
+authors = [
+    { name = "Abdou Melkemi" }
+]
+requires-python = ">=3.13"
+dependencies = []
+
+[project.scripts]
+ai-toolkit = "ai_toolkit:main"
+
+[build-system]
+requires = ["uv_build>=0.13.15,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # style (pycodestyle)
+    "F",       # erreurs (pyflakes)
+    "I",       # tri des imports
+    "B",       # bugs fréquents (bugbear)
+    "UP",      # syntaxe Python moderne
+    "SIM",     # simplifications
+    "S",       # sécurité (bandit)
+    "RUF",     # règles propres à Ruff
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # assert est normal dans les tests
+
+[tool.mypy]
+strict = true
+python_version = "3.13"
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+xfail_strict = true
