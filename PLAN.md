@@ -120,18 +120,24 @@ Les skills et tools commerciaux vivent dans un **dépôt privé**, qui utilise `
 
 - [x] `docs/brief.md` : cahier des charges du client (besoin, contraintes, critères d'acceptation chiffrés)
 - [x] Modèles GitHub : `.github/pull_request_template.md` et un modèle d'issue (tâche avec critères d'acceptation)
-- [ ] Issues GitHub de l'étape 1 (une par tâche), regroupées dans un *milestone* « Étape 1 »
+- [x] Issues GitHub de l'étape 1 (une par tâche), regroupées dans un *milestone* « Étape 1 »
 - [x] ADR 0001 : `docs/adr/0001-llm-local-ollama-vulkan.md`
 - [x] ADR 0002 : `docs/adr/0002-boite-a-outils-generique.md` (aucun vocabulaire métier dans `core/`, `harness/`, `tools/`, `eval/`)
 - [x] ADR 0003 : `docs/adr/0003-open-core.md` (ce qui est public, ce qui est privé)
-- [ ] `CHANGELOG.md` (format *Keep a Changelog*)
+- [x] `CHANGELOG.md` (format *Keep a Changelog*)
 - [x] Protection de la branche `main` : PR obligatoire, CI verte obligatoire
 
 **Critères de fin** : impossible de pousser directement sur `main` ; la première tâche de l'étape 1 passe par issue → branche → PR → fusion.
 **Concepts** : gestion de projet, traçabilité des décisions, revue de code, versionnage sémantique.
 
 ### 🎓 Niveau senior
-_(à remplir après la revue)_
+- **L'issue avant la branche** : elle donne son numéro au travail et fixe les critères d'acceptation (leçon de la PR #7, ouverte sans issue).
+- **Une PR = un sujet** ; fusion en *squash* → une ligne par PR sur `main`, qui alimente directement le `CHANGELOG`.
+- **Protection testée, pas seulement configurée** : push direct refusé ; PR avec un test en échec (#3) bloquée ; ruleset sans contournement, même pour l'administrateur.
+- **Décider avant de coder** : brief, puis ADR 0001 à 0003 ; distinguer les faits constatés des avis dans les ADR.
+- **Open core décidé avant d'écrire du code à valeur commerciale** : le moment où la décision coûte le moins.
+- **Sécurité côté serveur** : secret scanning + push protection, CodeQL, alertes Dependabot, en plus de pre-commit et de la CI.
+- **À faire plus tard** : `dependabot.yml` ; rendre CodeQL obligatoire ; contrôle automatique du vocabulaire métier ; DCO ou CLA avant toute contribution externe.
 
 ---
 
@@ -333,7 +339,7 @@ _(à remplir après la revue)_
 | Étape | Commencée | Terminée | Tag Git | Post LinkedIn |
 |---|---|---|---|---|
 | 0 | 2026-12-14 | 2026-12-15 | `etape-0` | |
-| 0 bis | 2026-12-15 | | | |
+| 0 bis | 2026-12-15 | 2026-12-15 | `v0.1.0` | |
 | 1 | | | | |
 | 2 | | | | |
 | 3 | | | | |
