@@ -36,6 +36,16 @@ Le projet est mené **comme une mission pour un client** : chaque étape est une
 
 **Cycle de chaque tâche** : issue → branche `feat/...` ou `fix/...` → commits (*Conventional Commits*) → PR → CI verte + revue → fusion → version.
 
+### Public / privé : modèle « open core » (ADR 0003)
+
+| Dépôt | Contenu |
+|---|---|
+| **Public** `ai-toolkit` (Apache-2.0) | la boîte à outils générique (le produit de ce dépôt) + l'application de référence Copilote ADV et des skills **de démo**, données 100 % synthétiques |
+| **Privé** (créé aux étapes 5 et 10) | ce qui se vend : skills et tools commerciaux, connecteurs vers des systèmes clients, configurations clients, prompts optimisés |
+
+**Jamais dans le dépôt public** : données réelles, configurations clients, prompts commerciaux, connecteurs vers des systèmes réels de clients.
+**Règle de tri** : si un client paierait pour l'obtenir, c'est privé ; si ça montre comment on construit, c'est public.
+
 ---
 
 ## Calendrier
@@ -62,16 +72,18 @@ ai-toolkit/
 │   └── rag-mcp/
 ├── skills/
 │   ├── _template/
-│   ├── adv/
-│   └── factures/
-├── workflows/            # versions LangGraph
-├── eval/                 # jeux de test, métriques, rapports
-├── apps/copilote-adv/    # le système final (API, interface de validation, déclencheurs)
+│   ├── adv/              # skill de démo
+│   └── factures/         # skill de démo
+├── workflows/            # motifs génériques (LangGraph)
+├── eval/                 # moteur d'évaluation, métriques, rapports
+├── apps/copilote-adv/    # application de référence (démo)
 ├── infra/                # docker-compose (Qdrant, Langfuse, Ollama…)
 ├── docs/adr/             # décisions d'architecture (ADR)
 ├── .github/workflows/    # CI
 └── PLAN.md
 ```
+
+Les skills et tools commerciaux vivent dans un **dépôt privé**, qui utilise `ai-toolkit` comme dépendance (voir ADR 0003).
 
 ---
 
@@ -109,7 +121,9 @@ ai-toolkit/
 - [ ] `docs/brief.md` : cahier des charges du client (besoin, contraintes, critères d'acceptation chiffrés)
 - [ ] Modèles GitHub : `.github/pull_request_template.md` et un modèle d'issue (tâche avec critères d'acceptation)
 - [ ] Issues GitHub de l'étape 1 (une par tâche), regroupées dans un *milestone* « Étape 1 »
-- [ ] Premier ADR : `docs/adr/0001-llm-local-ollama-vulkan.md`
+- [ ] ADR 0001 : `docs/adr/0001-llm-local-ollama-vulkan.md`
+- [ ] ADR 0002 : `docs/adr/0002-boite-a-outils-generique.md` (aucun vocabulaire métier dans `core/`, `harness/`, `tools/`, `eval/`)
+- [x] ADR 0003 : `docs/adr/0003-open-core.md` (ce qui est public, ce qui est privé)
 - [ ] `CHANGELOG.md` (format *Keep a Changelog*)
 - [ ] Protection de la branche `main` : PR obligatoire, CI verte obligatoire
 
