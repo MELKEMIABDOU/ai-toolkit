@@ -1,0 +1,53 @@
+name: Tâche
+description: Une tâche du plan, avec ses critères d'acceptation.
+body:
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexte
+      description: Pourquoi cette tâche ? Quel besoin du brief ou quelle étape du plan ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: À faire
+      description: Ce qui est dans le périmètre.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Critères d'acceptation
+      description: Vérifiables et, si possible, chiffrés.
+      value: |
+        - [ ]
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Zone du dépôt
+      multiple: true
+      options:
+        - core
+        - harness
+        - tools
+        - skills
+        - workflows
+        - eval
+        - apps
+        - infra
+        - docs
+        - ci
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Hors périmètre
+      description: Ce qu'on ne fait volontairement pas dans cette tâche.
