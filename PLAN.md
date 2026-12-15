@@ -1,11 +1,9 @@
 # Plan de travail : `ai-toolkit`
 
-**Objectif** : maîtriser toute la chaîne d'un système d'agents IA (prompting, harness, tools, MCP, RAG, contexte, skills, workflows, sécurité, évaluation, monitoring) en construisant **un seul projet** qui grandit étape par étape. À la fin, vous avez un système complet : **Copilote ADV en production**.
+**Objectif** : maîtriser toute la chaîne d'un système d'agents IA (prompting, harness, tools, MCP, RAG, contexte, skills, workflows, sécurité, évaluation, monitoring) en construisant **un seul projet** qui grandit étape par étape. À la fin, vous avez une **boîte à outils réutilisable** pour construire des systèmes d'agents IA en production, prouvée par une application de référence : **Copilote ADV**.
 
 **Durée** : 6 semaines, à raison d'environ 2 étapes par semaine.
 **Règle** : l'évaluation commence dès l'étape 1. Chaque étape ajoute ses tests et ses chiffres.
-
-> 📍 Ce fichier est sur Windows pour l'instant. À l'étape 0, déplacez-le dans WSL avec le projet (`~/projets/ai-toolkit/PLAN.md`).
 
 ---
 
@@ -81,19 +79,26 @@ ai-toolkit/
 
 **Objectif** : un poste de développeur prêt pour la production.
 
-- [ ] Installer WSL2 + Ubuntu 24.04 : `wsl --install -d Ubuntu-24.04` (PowerShell en administrateur)
-- [ ] Docker Desktop avec le moteur WSL2 activé, puis vérifier `docker run hello-world` dans Ubuntu
-- [ ] VS Code + extensions **WSL**, **Python**, **Docker** ; ouvrir le projet avec `code .` depuis Ubuntu
-- [ ] Dans Ubuntu : `git`, [`uv`](https://docs.astral.sh/uv/), Ollama, puis `ollama pull qwen3:8b`
-- [ ] Créer `~/projets/ai-toolkit`, `git init`, dépôt GitHub **privé** pour l'instant
-- [ ] `pyproject.toml` (espace de travail uv), Ruff, mypy, pytest, `pre-commit`
-- [ ] CI GitHub Actions : lint + types + tests (vides pour l'instant), avec un badge vert
+- [x] Installer WSL2 + Ubuntu 24.04 : `wsl --install -d Ubuntu-24.04` (PowerShell en administrateur)
+- [x] Docker Engine installé dans Ubuntu (pas Docker Desktop), puis vérifier `docker run hello-world`
+- [x] VS Code + extensions **WSL**, **Python**, **Docker** ; ouvrir le projet avec `code .` depuis Ubuntu
+- [x] Dans Ubuntu : `git`, [`uv`](https://docs.astral.sh/uv/) ; Ollama (sous Windows, GPU AMD via Vulkan, joignable depuis WSL), puis `ollama pull qwen3:8b`
+- [x] Créer `~/projets/ai-toolkit`, `git init`, dépôt GitHub (public depuis l'étape 0 bis, licence Apache-2.0)
+- [x] `pyproject.toml` (uv), Ruff, mypy strict, pytest, `pre-commit` (avec gitleaks)
+- [x] CI GitHub Actions : lint + types + tests + scan des secrets, avec un badge vert
 
 **Critères de fin** : `uv run pytest` passe ; la CI est verte ; Ollama répond dans WSL.
 **Concepts** : environnement reproductible, outillage qualité, CI dès le premier jour.
 
 ### 🎓 Niveau senior
-_(à remplir après la revue)_
+- **Une seule source de vérité pour les versions** : `uv.lock`, utilisé par pre-commit (`uv run --frozen`) et par la CI (`uv sync --frozen`). Pas de « ça marche chez moi ».
+- **Garde-fous testés, pas seulement installés** : gitleaks a bloqué un faux jeton ; un push direct sur `main` a été refusé ; une PR avec un test en échec (#3) n'a pas pu être fusionnée.
+- **Reproductibilité vérifiée** : `git clone` dans un dossier temporaire → `uv sync --frozen --no-cache` → `pytest` et `mypy` passent, sans `.env`.
+- **Lire le log avant de corriger** : l'échec gitleaks sur la PR #1 était un 403 (permission `pull-requests: read` manquante), pas un secret. Correction au niveau du job uniquement (#2).
+- **Moindre privilège dès le premier workflow** : `permissions: contents: read`, `timeout-minutes`, `concurrency`.
+- **Secrets et vie privée** : `.env` ignoré, `.env.example` documente la configuration ; e-mail noreply GitHub (historique réécrit avant le passage en public) ; trois niveaux de protection (pre-commit, CI, push protection GitHub).
+- **gitleaks-action** est gratuit pour un compte personnel et à surveiller ; en organisation ou en cas de problème, lancer directement le binaire gitleaks.
+- **À faire plus tard** : figer les actions GitHub par SHA + Dependabot ; rendre CodeQL obligatoire ; vérifier automatiquement la règle « pas de vocabulaire métier dans core/harness/tools/eval ».
 
 ---
 
@@ -313,8 +318,8 @@ _(à remplir après la revue)_
 
 | Étape | Commencée | Terminée | Tag Git | Post LinkedIn |
 |---|---|---|---|---|
-| 0 | | | | |
-| 0 bis | | | | |
+| 0 | 2026-12-14 | 2026-12-15 | `etape-0` | |
+| 0 bis | 2026-12-15 | | | |
 | 1 | | | | |
 | 2 | | | | |
 | 3 | | | | |
