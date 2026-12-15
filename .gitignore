@@ -20,3 +20,6 @@ htmlcov/
 .env
 .env.*
 !.env.example
+
+# Données réelles : jamais dans le dépôt (voir docs/brief.md)
+data/private/
