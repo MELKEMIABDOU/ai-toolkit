@@ -57,7 +57,7 @@ Le projet est mené **comme une mission pour un client** : chaque étape est une
 | 3 | 4 – RAG et contexte · 5 – Skills |
 | 4 | 6 – Workflow ou agent · 7 – Sécurité |
 | 5 | 8 – Évaluation complète · 9 – Monitoring |
-| 6 | 10 – Système final (Copilote ADV en production) |
+| 6 | 10 – Application de référence de bout en bout |
 
 ---
 
@@ -118,14 +118,14 @@ Les skills et tools commerciaux vivent dans un **dépôt privé**, qui utilise `
 
 **Objectif** : mettre en place la façon de travailler avant d'écrire le code métier.
 
-- [ ] `docs/brief.md` : cahier des charges du client (besoin, contraintes, critères d'acceptation chiffrés)
-- [ ] Modèles GitHub : `.github/pull_request_template.md` et un modèle d'issue (tâche avec critères d'acceptation)
+- [x] `docs/brief.md` : cahier des charges du client (besoin, contraintes, critères d'acceptation chiffrés)
+- [x] Modèles GitHub : `.github/pull_request_template.md` et un modèle d'issue (tâche avec critères d'acceptation)
 - [ ] Issues GitHub de l'étape 1 (une par tâche), regroupées dans un *milestone* « Étape 1 »
-- [ ] ADR 0001 : `docs/adr/0001-llm-local-ollama-vulkan.md`
-- [ ] ADR 0002 : `docs/adr/0002-boite-a-outils-generique.md` (aucun vocabulaire métier dans `core/`, `harness/`, `tools/`, `eval/`)
+- [x] ADR 0001 : `docs/adr/0001-llm-local-ollama-vulkan.md`
+- [x] ADR 0002 : `docs/adr/0002-boite-a-outils-generique.md` (aucun vocabulaire métier dans `core/`, `harness/`, `tools/`, `eval/`)
 - [x] ADR 0003 : `docs/adr/0003-open-core.md` (ce qui est public, ce qui est privé)
 - [ ] `CHANGELOG.md` (format *Keep a Changelog*)
-- [ ] Protection de la branche `main` : PR obligatoire, CI verte obligatoire
+- [x] Protection de la branche `main` : PR obligatoire, CI verte obligatoire
 
 **Critères de fin** : impossible de pousser directement sur `main` ; la première tâche de l'étape 1 passe par issue → branche → PR → fusion.
 **Concepts** : gestion de projet, traçabilité des décisions, revue de code, versionnage sémantique.
@@ -141,11 +141,11 @@ _(à remplir après la revue)_
 
 - [ ] `core/ports/llm.py` : interface `StructuredLLM.generate_json(system, prompt, schema)`
 - [ ] Adaptateurs : `OllamaLLM` (local) et `ApiLLM` (API : Gemini par défaut) , choisis par configuration
-- [ ] Schéma Pydantic `PurchaseOrder` (client, date, lignes : référence, quantité, prix tel qu'écrit)
-- [ ] Prompts **dans des fichiers versionnés** (`prompts/extract_po.v1.md`), jamais en dur dans le code
-- [ ] Reprendre `parsing.py` du skill ADV : « 1 234,50 € » → `Decimal` (le LLM recopie, le code convertit)
+- [ ] Schéma Pydantic `PurchaseOrder` dans `skills/adv/` (client, date, lignes : référence, quantité, prix tel qu'écrit) ; `core/` accepte n'importe quel schéma
+- [ ] Prompts **dans des fichiers versionnés** (`skills/adv/prompts/extract_po.v1.md`), jamais en dur dans le code
+- [ ] `core/` : conversion des nombres au format français « 1 234,50 » → `Decimal`, écrite de zéro (le LLM recopie, le code convertit)
 - [ ] Gérer les erreurs : JSON invalide → nouvel essai avec le message d'erreur (2 essais au maximum)
-- [ ] **Première évaluation** : 10 bons de commande annotés à la main → exactitude champ par champ, pour Ollama et LLM API
+- [ ] **Première évaluation** : 10 bons de commande **synthétiques** annotés à la main (dans `skills/adv/`) → moteur `eval/` : exactitude champ par champ, pour Ollama et LLM API
 
 **Critères de fin** : rapport `eval/reports/etape1.md` avec l'exactitude par champ et par modèle.
 **Concepts** : structured output, JSON Schema, few-shot, versionnage des prompts, « le LLM recopie, le code vérifie ».
@@ -218,12 +218,12 @@ _(à remplir après la revue)_
 
 **Objectif** : empaqueter du savoir-faire métier réutilisable.
 
-- [ ] Sortir le code commun du skill ADV vers `core` (documents, parsing, injection, extraction vérifiée)
+- [ ] Extraire vers `core` le code **générique** du skill ADV (documents, parsing, injection, extraction vérifiée) : aucun vocabulaire métier n'y entre
 - [ ] `skills/adv` branché sur `core`, avec des tests qui passent toujours
 - [ ] `skills/_template` : `SKILL.md`, `scripts/`, `schemas/`, `examples/`, tests
 - [ ] Nouveau skill `skills/factures` (rapprochement commande / livraison / facture), créé **à partir du template**
 - [ ] Utiliser les skills depuis Claude Code **et** depuis votre harness (chargement progressif : description d'abord, détails seulement si nécessaire)
-- [ ] Les exemples de chaque skill deviennent des cas de test dans `eval/`
+- [ ] `eval/` lit les exemples de chaque skill comme cas de test (les données restent dans le skill)
 
 **Critères de fin** : 2 skills fonctionnels ; créer un 3e à partir du template prend moins d'une journée.
 **Concepts** : skills, chargement progressif, séparation instructions / code déterministe.
@@ -237,10 +237,10 @@ _(à remplir après la revue)_
 
 **Objectif** : savoir **quand** un agent est utile, et quand un workflow suffit.
 
-- [ ] Traitement d'une commande en **workflow LangGraph** : extraire → contrôler → chercher la règle (RAG) → brouillon → validation humaine (*interrupt*)
+- [ ] Application de référence : traitement d'une commande en **workflow LangGraph** (graphe dans `apps/copilote-adv/`) : extraire → contrôler → chercher la règle (RAG) → brouillon → validation humaine (*interrupt*)
 - [ ] La même tâche en **agent libre** (votre harness + tools + skill)
 - [ ] Comparer avec `eval/` : réussite, coût, latence, stabilité sur 5 exécutions
-- [ ] Implémenter 2 motifs : **routage** (commande, facture ou autre ?) et **évaluateur-optimiseur** (un 2e passage vérifie le 1er)
+- [ ] Implémenter 2 motifs **génériques** dans `workflows/` : **routage** (ex. commande, facture ou autre ?) et **évaluateur-optimiseur** (un 2e passage vérifie le 1er)
 - [ ] Écrire un ADR : « Pourquoi workflow (ou agent) pour l'ADV »
 
 **Critères de fin** : tableau comparatif chiffré + ADR.
@@ -260,7 +260,7 @@ _(à remplir après la revue)_
 - [ ] Permissions par tool (lecture seule par défaut ; écriture uniquement après validation humaine)
 - [ ] Tools à risque exécutés dans un conteneur Docker isolé (sans réseau, système de fichiers en lecture seule)
 - [ ] Secrets dans `.env` / gestionnaire de secrets, jamais dans le dépôt (scanner : `gitleaks` dans la CI)
-- [ ] Valider les sorties : schéma strict, listes de valeurs autorisées, limites de montants
+- [ ] Valider les sorties : validateurs génériques dans `core/safety` (schéma strict, listes de valeurs autorisées, bornes numériques) ; les bornes concrètes (ex. montants) sont déclarées dans le skill
 - [ ] Les attaques deviennent un jeu d'évaluation : **taux d'attaques bloquées**
 
 **Critères de fin** : 100 % des attaques du jeu détectées **ou** sans effet ; checklist OWASP Top 10 LLM relue.
@@ -299,7 +299,7 @@ _(à remplir après la revue)_
 - [ ] Logs structurés (JSON) avec un identifiant de requête commun
 - [ ] Tableau de bord : volume, taux d'erreur, coût par jour, latence p95, taux de corrections humaines
 - [ ] Alertes : taux d'erreur, coût journalier, injection détectée
-- [ ] Les corrections humaines (validation ADV) sont collectées et réinjectées dans les jeux d'évaluation
+- [ ] Les corrections humaines (ex. validation dans l'application de référence) sont collectées de façon générique et réinjectées dans les jeux d'évaluation
 
 **Critères de fin** : une erreur provoquée volontairement est visible dans Langfuse et déclenche une alerte.
 **Concepts** : observabilité (traces, métriques, logs), coût, boucle de retour production → évaluation.
@@ -309,9 +309,9 @@ _(à remplir après la revue)_
 
 ---
 
-## Étape 10 : Système final (1 semaine)
+## Étape 10 : Application de référence de bout en bout (1 semaine)
 
-**Objectif** : **Copilote ADV en production**, ce que vous montrerez aux recruteurs et aux clients.
+**Objectif** : l'application de référence **Copilote ADV** (démo) qui assemble toutes les briques, ce que vous montrerez aux recruteurs et aux clients.
 
 - [ ] Déclencheur : boîte mail (IMAP) ou dossier surveillé
 - [ ] API FastAPI + petite interface de validation humaine (accepter, corriger, rejeter)
