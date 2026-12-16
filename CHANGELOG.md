@@ -6,6 +6,10 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté
+- `core` : port `StructuredLLM`, nouvel essai si le JSON est invalide, adaptateur Ollama (#10).
+
+
 ## [0.1.0] - 2026-12-15
 
 ### Ajouté

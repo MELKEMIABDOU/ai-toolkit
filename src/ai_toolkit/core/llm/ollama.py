@@ -1,0 +1,35 @@
+"""Adaptateur Ollama (API HTTP `/api/chat`)."""
+
+from collections.abc import Sequence
+from typing import Any
+
+import httpx
+
+from ai_toolkit.core.ports.llm import Message
+
+
+class OllamaChat:
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        timeout: float = 120.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self._model = model
+        self._client = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+
+    def chat(self, messages: Sequence[Message], json_schema: dict[str, Any]) -> str:
+        response = self._client.post(
+            "/api/chat",
+            json={
+                "model": self._model,
+                "messages": [{"role": m.role, "content": m.content} for m in messages],
+                "format": json_schema,
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0},
+            },
+        )
+        response.raise_for_status()
+        return str(response.json()["message"]["content"])
