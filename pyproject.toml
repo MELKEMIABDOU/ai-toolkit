@@ -9,7 +9,11 @@ authors = [
     { name = "Abdou Melkemi" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+]
 
 [project.scripts]
 ai-toolkit = "ai_toolkit:main"
@@ -52,5 +56,6 @@ files = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-markers", "--strict-config"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not integration"]
+markers = ["integration: needs a running Ollama"]
 xfail_strict = true
