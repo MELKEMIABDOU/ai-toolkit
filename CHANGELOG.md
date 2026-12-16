@@ -8,7 +8,8 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ### Ajouté
 - `core` : port `StructuredLLM`, nouvel essai si le JSON est invalide, adaptateurs Ollama et Gemini (#10).
-
+- `core` : conversion des nombres au format français en `Decimal` (#11).
+- Skill ADV (démo) : schéma `PurchaseOrder` et prompt d'extraction versionné `extract_po.v1` (#12).
 
 ## [0.1.0] - 2026-12-15
 
