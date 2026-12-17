@@ -22,15 +22,6 @@ def test_request_sent_to_ollama() -> None:
     assert chat.chat([Message("user", "salut")], {"type": "object"}) == "{}"
 
 
-def test_http_error_is_raised() -> None:
-    chat = OllamaChat(
-        "http://test", "m", transport=httpx.MockTransport(lambda _: httpx.Response(500))
-    )
-
-    with pytest.raises(httpx.HTTPStatusError):
-        chat.chat([], {})
-
-
 class Capital(BaseModel):
     city: str
 

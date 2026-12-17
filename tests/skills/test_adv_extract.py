@@ -9,7 +9,8 @@ from ai_toolkit.skills.adv.schema import PurchaseOrder
 ORDER_JSON = (
     '{"customer": "Société Fictive Industrie", "order_number": "BC-0001",'
     ' "order_date": "15/12/2026",'
-    ' "lines": [{"reference": "REF-42", "quantity": "1 200", "unit_price": "1 234,50 €"}]}'
+    ' "lines": [{"reference": "REF-42", "description": null,'
+    ' "quantity": "1 200", "unit_price": "1 234,50 €"}]}'
 )
 
 

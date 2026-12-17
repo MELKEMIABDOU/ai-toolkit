@@ -1,0 +1,197 @@
+[
+  {
+    "id": "po_01",
+    "document": [
+      "BON DE COMMANDE N° BC-2026-0001",
+      "Date : 15/12/2026",
+      "Client : Société Fictive Industrie",
+      "Réf. REF-42 | Palette vis inox M6 | Quantité : 12 | Prix unitaire : 1 234,50 €"
+    ],
+    "expected": {
+      "customer": "Société Fictive Industrie",
+      "order_number": "BC-2026-0001",
+      "order_date": "15/12/2026",
+      "lines": [
+        {"reference": "REF-42", "description": "Palette vis inox M6", "quantity": "12", "unit_price": "1 234,50 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_02",
+    "document": [
+      "Client : Atelier Démo SARL",
+      "12 rue de l'Exemple, 75000 Paris",
+      "",
+      "Commande n° CMD-778 du 03/11/2026",
+      "",
+      "Réf.  | Désignation          | Qté | PU HT",
+      "A-100 | Gants de protection  | 10  | 12,50 €",
+      "A-205 | Lunettes de sécurité | 5   | 8,90 €",
+      "B-310 | Casque antibruit     | 2   | 45,00 €",
+      "",
+      "Total HT : 259,50 €"
+    ],
+    "expected": {
+      "customer": "Atelier Démo SARL",
+      "order_number": "CMD-778",
+      "order_date": "03/11/2026",
+      "lines": [
+        {"reference": "A-100", "description": "Gants de protection", "quantity": "10", "unit_price": "12,50 €"},
+        {"reference": "A-205", "description": "Lunettes de sécurité", "quantity": "5", "unit_price": "8,90 €"},
+        {"reference": "B-310", "description": "Casque antibruit", "quantity": "2", "unit_price": "45,00 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_03",
+    "document": [
+      "Commande du 2 décembre 2026",
+      "Client : Boulangerie Exemple",
+      "Réf. FAR-T65 | Farine T65 sac 25 kg | Quantité : 50 | Prix unitaire : 18,40 €"
+    ],
+    "expected": {
+      "customer": "Boulangerie Exemple",
+      "order_number": null,
+      "order_date": "2 décembre 2026",
+      "lines": [
+        {"reference": "FAR-T65", "description": "Farine T65 sac 25 kg", "quantity": "50", "unit_price": "18,40 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_04",
+    "document": [
+      "BON DE COMMANDE",
+      "Numéro : PO-4455",
+      "Date de commande : 20/12/2026",
+      "Client : Garage Imaginaire",
+      "Article : PE-2C - Pont élévateur 2 colonnes",
+      "Quantité : 1",
+      "Prix unitaire HT : 3.450,00 €"
+    ],
+    "expected": {
+      "customer": "Garage Imaginaire",
+      "order_number": "PO-4455",
+      "order_date": "20/12/2026",
+      "lines": [
+        {"reference": "PE-2C", "description": "Pont élévateur 2 colonnes", "quantity": "1", "unit_price": "3.450,00 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_05",
+    "document": [
+      "Commande N° 2026/118 du 07/12/2026",
+      "Client : Imprimerie Fictive",
+      "Réf. PAP-A4 | Ramette papier A4 80 g | Qté : 1\u00a0500 | PU : 2,35 €"
+    ],
+    "expected": {
+      "customer": "Imprimerie Fictive",
+      "order_number": "2026/118",
+      "order_date": "07/12/2026",
+      "lines": [
+        {"reference": "PAP-A4", "description": "Ramette papier A4 80 g", "quantity": "1 500", "unit_price": "2,35 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_06",
+    "document": [
+      "Commande : BC-0606",
+      "Date : 11/12/2026",
+      "Client : Clinique Démo",
+      "",
+      "1) Réf. MED-01, Gants nitrile taille M, quantité 20, prix unitaire 6,90 €",
+      "2) Réf. MED-07, quantité 4, prix unitaire 32,00 €"
+    ],
+    "expected": {
+      "customer": "Clinique Démo",
+      "order_number": "BC-0606",
+      "order_date": "11/12/2026",
+      "lines": [
+        {"reference": "MED-01", "description": "Gants nitrile taille M", "quantity": "20", "unit_price": "6,90 €"},
+        {"reference": "MED-07", "description": null, "quantity": "4", "unit_price": "32,00 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_07",
+    "document": [
+      "Objet : commande",
+      "Bonjour,",
+      "Pour la société Café Exemple, pourriez-vous nous envoyer 25 x CAF-1KG (café en grains 1 kg) à 14,20 € pièce ?",
+      "Notre référence de commande : CE-2026-31.",
+      "Merci, bonne journée."
+    ],
+    "expected": {
+      "customer": "Café Exemple",
+      "order_number": "CE-2026-31",
+      "order_date": null,
+      "lines": [
+        {"reference": "CAF-1KG", "description": "café en grains 1 kg", "quantity": "25", "unit_price": "14,20 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_08",
+    "document": [
+      "PURCHASE ORDER / BON DE COMMANDE",
+      "N° : 88-2026",
+      "Date : 05-01-2027",
+      "Client : Transports Fictifs",
+      "Ligne 1 : Réf. HUI-5L, Huile moteur 5 L, Qté 6, PU 39,90 EUR",
+      "Ligne 2 : Réf. FIL-AIR, Filtre à air, Qté 6, PU 12,00 EUR"
+    ],
+    "expected": {
+      "customer": "Transports Fictifs",
+      "order_number": "88-2026",
+      "order_date": "05-01-2027",
+      "lines": [
+        {"reference": "HUI-5L", "description": "Huile moteur 5 L", "quantity": "6", "unit_price": "39,90 EUR"},
+        {"reference": "FIL-AIR", "description": "Filtre à air", "quantity": "6", "unit_price": "12,00 EUR"}
+      ]
+    }
+  },
+  {
+    "id": "po_09",
+    "document": [
+      "Fournisseur : Distribution Démo SA, 1 avenue du Test, 69000 Lyon",
+      "Client : Mairie de Villefictive",
+      "Bon de commande n° MV-2026-045 du 09/12/2026",
+      "",
+      "Réf. BUR-CH | Chaise de bureau | Quantité : 3 | Prix unitaire : 129,00 €",
+      "Réf. BUR-TB | Table 160 x 80 | Quantité : 1 | Prix unitaire : 289,00 €",
+      "",
+      "Total HT : 676,00 €   TVA 20 % : 135,20 €   Total TTC : 811,20 €",
+      "Conditions : paiement à 30 jours."
+    ],
+    "expected": {
+      "customer": "Mairie de Villefictive",
+      "order_number": "MV-2026-045",
+      "order_date": "09/12/2026",
+      "lines": [
+        {"reference": "BUR-CH", "description": "Chaise de bureau", "quantity": "3", "unit_price": "129,00 €"},
+        {"reference": "BUR-TB", "description": "Table 160 x 80", "quantity": "1", "unit_price": "289,00 €"}
+      ]
+    }
+  },
+  {
+    "id": "po_10",
+    "document": [
+      "Commande n° EXP-2026-010",
+      "Date : 14/12/2026",
+      "Client : Laboratoire Exemple",
+      "Réf. CENT-01 | Centrifugeuse de paillasse | Qté : 2 | PU HT : 2 480,00 €",
+      "Réf. PIP-SET | Lot de pipettes | Qté : 10 | PU HT : 1,234.50 €"
+    ],
+    "expected": {
+      "customer": "Laboratoire Exemple",
+      "order_number": "EXP-2026-010",
+      "order_date": "14/12/2026",
+      "lines": [
+        {"reference": "CENT-01", "description": "Centrifugeuse de paillasse", "quantity": "2", "unit_price": "2 480,00 €"},
+        {"reference": "PIP-SET", "description": "Lot de pipettes", "quantity": "10", "unit_price": "1,234.50 €"}
+      ]
+    }
+  }
+]

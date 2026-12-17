@@ -1,6 +1,6 @@
 [project]
 name = "ai-toolkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Reusable toolkit for building production AI agent systems: agentic RAG, MCP servers, skills, evaluation, security and monitoring. Reference app: ADV Copilot."
 readme = "README.md"
 license = "Apache-2.0"

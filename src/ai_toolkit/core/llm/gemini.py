@@ -5,6 +5,7 @@ from typing import Any
 
 import httpx
 
+from ai_toolkit.core.llm.http import post_json
 from ai_toolkit.core.ports.llm import Message
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
@@ -17,8 +18,10 @@ class GeminiChat:
         model: str,
         timeout: float = 60.0,
         transport: httpx.BaseTransport | None = None,
+        retry_delay: float = 1.0,
     ) -> None:
         self._model = model
+        self._retry_delay = retry_delay
         self._client = httpx.Client(
             base_url=GEMINI_URL,
             headers={"x-goog-api-key": api_key},
@@ -33,9 +36,10 @@ class GeminiChat:
             for m in messages
             if m.role != "system"
         ]
-        response = self._client.post(
+        data = post_json(
+            self._client,
             f"/models/{self._model}:generateContent",
-            json={
+            {
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": contents,
                 "generationConfig": {
@@ -44,6 +48,6 @@ class GeminiChat:
                     "temperature": 0,
                 },
             },
+            retry_delay=self._retry_delay,
         )
-        response.raise_for_status()
-        return str(response.json()["candidates"][0]["content"]["parts"][0]["text"])
+        return str(data["candidates"][0]["content"]["parts"][0]["text"])

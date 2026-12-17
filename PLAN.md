@@ -17,24 +17,18 @@ Pour chaque étape :
 
 ---
 
-## Travailler comme en entreprise (à appliquer dès maintenant)
+## Méthode de travail (seul sur le projet)
 
-Le projet est mené **comme une mission pour un client** : chaque étape est une livraison, avec des exigences, des tickets, des revues et des versions.
+| Pratique | Concrètement |
+|---|---|
+| **Cahier des charges** | `docs/brief.md` : besoin, contraintes, critères chiffrés |
+| **Qualité automatique** | pre-commit (Ruff, mypy, gitleaks) avant chaque commit ; CI à chaque push |
+| **ADR** | seulement pour les grands choix (`docs/adr/NNNN-titre.md`) |
+| **« Terminé »** | tests + évaluation (si un LLM est concerné) + CI verte |
+| **Versions** | un tag à la fin de chaque étape, `CHANGELOG.md` à chaque version |
+| **Runbook, objectifs de service** | à partir des étapes 8 à 10 |
 
-| Pratique | Concrètement | Pourquoi |
-|---|---|---|
-| **Cahier des charges** | `docs/brief.md` : client, besoin, contraintes (RGPD, budget, latence), critères d'acceptation chiffrés | on construit pour un besoin, pas pour la technique |
-| **Tickets** | une *issue* GitHub par tâche, avec ses critères d'acceptation | savoir découper un travail |
-| **Branches + Pull Requests** | jamais de commit direct sur `main` ; chaque PR dit quoi, pourquoi, comment c'est testé | le quotidien en entreprise |
-| **Revue de code** | chaque PR est relue (Claude `/code-review` + relecture personnelle) avant la fusion | apprendre à recevoir des critiques |
-| **ADR** | `docs/adr/NNNN-titre.md` : un court fichier par décision (contexte, options, choix, conséquences) | la preuve d'un raisonnement de senior |
-| **Définition de « terminé »** | tests + évaluation + doc + CI verte ; sinon, ce n'est pas terminé | la qualité est vérifiée à chaque fois |
-| **Sprints d'une semaine** | lundi : objectifs ; vendredi : démo enregistrée (2 min) + rétrospective | rythme et visibilité |
-| **Versions** | `v0.1.0`, `v0.2.0`… (versionnage sémantique) avec un `CHANGELOG.md` | livrer comme un produit |
-| **Runbook** | `docs/runbook.md` : déployer, surveiller, que faire si le service tombe | pensée production |
-| **Objectifs de service** | latence, taux d'erreur, coût par requête : mesurés et affichés | ce que demande un vrai client |
-
-**Cycle de chaque tâche** : issue → branche `feat/...` ou `fix/...` → commits (*Conventional Commits*) → PR → CI verte + revue → fusion → version.
+**Cycle** : commit sur `main` (*Conventional Commits*) → push → CI verte → tag à la fin de l'étape. Une PR seulement pour un changement gros ou risqué.
 
 ### Public / privé : modèle « open core » (ADR 0003)
 
@@ -145,21 +139,26 @@ Les skills et tools commerciaux vivent dans un **dépôt privé**, qui utilise `
 
 **Objectif** : obtenir d'un LLM des données **fiables**, pas du texte.
 
-- [ ] `core/ports/llm.py` : interface `StructuredLLM.generate_json(system, prompt, schema)`
-- [ ] Adaptateurs : `OllamaLLM` (local) et `ApiLLM` (API : Gemini par défaut) , choisis par configuration
-- [ ] Schéma Pydantic `PurchaseOrder` dans `skills/adv/` (client, date, lignes : référence, quantité, prix tel qu'écrit) ; `core/` accepte n'importe quel schéma
-- [ ] Prompts **dans des fichiers versionnés** (`skills/adv/prompts/extract_po.v1.md`), jamais en dur dans le code
-- [ ] `core/` : conversion des nombres au format français « 1 234,50 » → `Decimal`, écrite de zéro (le LLM recopie, le code convertit)
-- [ ] Gérer les erreurs : JSON invalide → nouvel essai avec le message d'erreur (2 essais au maximum)
-- [ ] **Première évaluation** : 10 bons de commande **synthétiques** annotés à la main (dans `skills/adv/`) → moteur `eval/` : exactitude champ par champ, pour Ollama et LLM API
+- [x] `core/ports/llm.py` : interface `StructuredLLM.generate_json(system, prompt, schema)`
+- [x] Adaptateurs : `OllamaLLM` (local) et `ApiLLM` (API : Gemini par défaut) , choisis par configuration
+- [x] Schéma Pydantic `PurchaseOrder` dans `skills/adv/` (client, date, lignes : référence, quantité, prix tel qu'écrit) ; `core/` accepte n'importe quel schéma
+- [x] Prompts **dans des fichiers versionnés** (`skills/adv/prompts/extract_po.v1.md`), jamais en dur dans le code
+- [x] `core/` : conversion des nombres au format français « 1 234,50 » → `Decimal`, écrite de zéro (le LLM recopie, le code convertit)
+- [x] Gérer les erreurs : JSON invalide → nouvel essai avec le message d'erreur (2 essais au maximum)
+- [x] **Première évaluation** : 10 bons de commande **synthétiques** annotés à la main (dans `skills/adv/`) → moteur `eval/` : exactitude champ par champ, pour Ollama et LLM API
 
 **Critères de fin** : rapport `eval/reports/etape1.md` avec l'exactitude par champ et par modèle.
 **Concepts** : structured output, JSON Schema, few-shot, versionnage des prompts, « le LLM recopie, le code vérifie ».
 
 ### 🎓 Niveau senior
-_(à remplir après la revue)_
 
----
+- **Ports et adaptateurs** : un seul `StructuredLLM` ; changer de fournisseur = une variable de configuration.
+- **Le LLM recopie, le code convertit** : nombres en `Decimal` par une fonction testée, jamais par le modèle.
+- **L'évaluation a trouvé un bug que les tests ne voyaient pas** : un champ facultatif n'est pas `required` dans le schéma JSON, donc la sortie contrainte d'Ollama le saute. Règle : dans un schéma envoyé à un LLM, tous les champs sont obligatoires, `null` quand l'information est absente.
+- **Trois sortes d'erreurs, trois traitements** : JSON invalide (le modèle corrige), erreur temporaire du fournisseur (nouvel essai avec attente croissante), erreur définitive (levée tout de suite, avec le message du fournisseur).
+- **Le rapport sépare disponibilité et qualité** : « Gemini en panne » n'est pas « Gemini se trompe ».
+- **Version de modèle figée** (pas d'alias `-latest`) : un nom de modèle cloud expire, on en change volontairement et on réévalue.
+- **À faire plus tard** : respecter le délai indiqué par un 429 et limiter le débit ; fermer le client HTTP ; afficher la progression ; stabilité sur plusieurs exécutions (étape 6) ; évaluation dans la CI avec seuils (étape 8).
 
 ## Étape 2 : Harness maison (2 jours)
 
@@ -340,7 +339,7 @@ _(à remplir après la revue)_
 |---|---|---|---|---|
 | 0 | 2026-12-14 | 2026-12-15 | `etape-0` | |
 | 0 bis | 2026-12-15 | 2026-12-15 | `v0.1.0` | |
-| 1 | | | | |
+| 1 | 2026-12-16 | 2026-12-17 | `etape-1` | |
 | 2 | | | | |
 | 3 | | | | |
 | 4 | | | | |
