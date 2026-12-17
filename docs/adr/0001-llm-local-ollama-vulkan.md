@@ -36,3 +36,16 @@ Modèle principal : `qwen3:8b`. Modèles de comparaison : `qwen3.5:9b-q4_K_M`, `
 - Latence et débit (tokens/s) à **mesurer** à l'étape 8, pour chaque modèle.
 - Backend Vulkan **à surveiller** (mises à jour d'Ollama, stabilité).
 - La CI n'a pas de GPU : les tests automatiques n'appellent jamais un vrai LLM (LLM factice).
+
+## Amendement 2026-12-17 : réseau WSL en mode NAT
+
+- **Problème** : le mode *mirrored* a cassé l'accès à Internet depuis Ubuntu
+  (« Destination Host Unreachable »), ce qui bloquait aussi VS Code.
+- **Changement** : retour au mode **NAT** (`.wslconfig` : `memory=8GB`, `processors=4`).
+  `localhost:11434` ne joint plus Ollama depuis WSL.
+- Ollama sous Windows écoute sur `0.0.0.0:11434` (`OLLAMA_HOST`). Une règle de pare-feu
+  n'autorise que le réseau WSL (`172.16.0.0/12`) **et** la carte `vEthernet (WSL)` : sur un
+  Wi-Fi public qui utiliserait aussi `172.16.0.0/12`, Ollama reste fermé.
+- Dans WSL, `OLLAMA_BASE_URL` est exportée dans `~/.bashrc` avec l'IP de Windows (passerelle par
+  défaut). Une variable d'environnement passe avant `.env` (test `test_llm_settings.py`).
+- Le code ne change pas : il dépend toujours d'une seule URL.

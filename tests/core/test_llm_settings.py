@@ -1,0 +1,25 @@
+from pathlib import Path
+
+import pytest
+
+from ai_toolkit.core.llm.config import LLMSettings
+
+
+def test_environment_variable_wins_over_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OLLAMA_BASE_URL=http://localhost:11434\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)  # LLMSettings lit le .env du dossier courant
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://172.20.0.1:11434")
+
+    assert LLMSettings().ollama_base_url == "http://172.20.0.1:11434"
+
+
+def test_env_file_is_used_when_no_environment_variable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / ".env").write_text("OLLAMA_BASE_URL=http://10.0.0.5:11434\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+
+    assert LLMSettings().ollama_base_url == "http://10.0.0.5:11434"
