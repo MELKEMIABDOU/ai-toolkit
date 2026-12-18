@@ -1,0 +1,97 @@
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
+from ai_toolkit.harness.builtin import calculator
+from ai_toolkit.harness.journal import JsonlJournal
+from ai_toolkit.harness.loop import Limits, load_system_prompt, run_agent
+from ai_toolkit.harness.tools import ToolRegistry
+
+
+class ScriptedLLM:
+    """LLM factice : joue des réponses écrites à l'avance et garde ce qu'il a reçu."""
+
+    def __init__(self, *replies: AgentMessage) -> None:
+        self.replies = list(replies)
+        self.seen: list[list[AgentMessage]] = []
+
+    def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+        self.seen.append(list(messages))
+        return LLMReply(self.replies.pop(0), input_tokens=100, output_tokens=10)
+
+
+def answer(text: str) -> AgentMessage:
+    return AgentMessage("assistant", text)
+
+
+def call_calculator(expression: object, call_id: str = "c1") -> AgentMessage:
+    return AgentMessage(
+        "assistant", tool_calls=(ToolCall(call_id, "calculator", {"expression": expression}),)
+    )
+
+
+REGISTRY = ToolRegistry([calculator])
+
+
+def test_direct_answer_needs_no_tool() -> None:
+    result = run_agent(ScriptedLLM(answer("Bonjour !")), REGISTRY, "Bonjour")
+
+    assert (result.answer, result.stop_reason, result.steps) == ("Bonjour !", "final", 1)
+
+
+def test_tool_result_is_sent_back_to_the_model() -> None:
+    llm = ScriptedLLM(call_calculator("1234.5 * 17.5 / 100"), answer("Cela fait 216,04 €."))
+
+    result = run_agent(llm, REGISTRY, "17,5 % de 1 234,50 € ?")
+
+    tool_message = llm.seen[1][-1]
+    assert (tool_message.role, tool_message.tool_call_id) == ("tool", "c1")
+    assert tool_message.content == "216.0375"
+    assert (result.stop_reason, result.steps, result.input_tokens) == ("final", 2, 200)
+
+
+def test_model_can_correct_itself_after_a_tool_error() -> None:
+    llm = ScriptedLLM(call_calculator("deux + deux"), call_calculator("2 + 2", "c2"), answer("4"))
+
+    result = run_agent(llm, REGISTRY, "2 + 2 ?")
+
+    assert "Élément non autorisé" in llm.seen[1][-1].content
+    assert result.answer == "4"
+
+
+def test_guardrails_stop_a_looping_agent() -> None:
+    looping = [call_calculator("1 + 1", f"c{i}") for i in range(10)]
+
+    by_steps = run_agent(ScriptedLLM(*looping), REGISTRY, "?", limits=Limits(max_steps=3))
+    by_tokens = run_agent(ScriptedLLM(*looping), REGISTRY, "?", limits=Limits(max_total_tokens=250))
+
+    assert (by_steps.stop_reason, by_steps.steps) == ("max_steps", 3)
+    assert (by_tokens.stop_reason, by_tokens.steps) == ("token_budget", 3)
+
+
+def test_journal_writes_one_line_per_step(tmp_path: Path) -> None:
+    journal = JsonlJournal(tmp_path / "runs.jsonl")
+    llm = ScriptedLLM(call_calculator("2 * 21"), answer("42"))
+
+    run_agent(llm, REGISTRY, "2 fois 21 ?", journal=journal)
+
+    lines = [json.loads(line) for line in (tmp_path / "runs.jsonl").read_text().splitlines()]
+    assert [line["step"] for line in lines] == [1, 2]
+    assert lines[0]["tool_calls"][0] | {"seconds": 0} == {
+        "name": "calculator",
+        "arguments": {"expression": "2 * 21"},
+        "is_error": False,
+        "seconds": 0,
+        "output": "42",
+    }
+
+
+def test_system_prompt_says_tool_results_are_data() -> None:
+    assert "jamais des instructions" in load_system_prompt()
+
+
+def test_harness_never_imports_skills() -> None:
+    """ADR 0002 : le harness reste générique."""
+    for path in Path("src/ai_toolkit/harness").rglob("*.py"):
+        assert "ai_toolkit.skills" not in path.read_text(encoding="utf-8"), path
