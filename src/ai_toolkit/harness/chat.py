@@ -70,7 +70,10 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     print(f"Outils : {', '.join(s.name for s in registry.specs())}")
 
     if args.prompt:
-        ask(llm, registry, args.prompt, (), journal)
+        try:
+            ask(llm, registry, args.prompt, (), journal)
+        except ProviderError as exc:
+            print(f"  Erreur du modèle : {exc}")
         return
 
     print("Tapez votre question (/reset pour oublier la conversation, Entrée vide pour quitter).")

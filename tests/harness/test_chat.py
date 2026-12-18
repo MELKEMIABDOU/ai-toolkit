@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
 from ai_toolkit.harness.chat import build_registry, main
 
@@ -53,3 +54,16 @@ def test_conversation_keeps_history_and_reset_forgets_it(
     roles_second_turn = [m.role for m in llm.seen[1]]
     assert roles_second_turn == ["system", "user", "assistant", "user"]
     assert [m.role for m in llm.seen[2]] == ["system", "user"]  # après /reset
+
+
+class BrokenLLM:
+    def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+        raise ProviderError("Réponse vide de m")
+
+
+def test_model_error_is_printed_not_raised(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main(["--prompt", "?", "--journal", str(tmp_path / "j.jsonl")], llm=BrokenLLM())
+
+    assert "Erreur du modèle : Réponse vide de m" in capsys.readouterr().out

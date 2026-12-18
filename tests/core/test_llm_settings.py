@@ -28,3 +28,15 @@ def test_env_file_is_used_when_no_environment_variable(
 def test_agent_llm_with_gemini_is_not_available_yet() -> None:
     with pytest.raises(NotImplementedError):
         build_agent_llm(LLMSettings(llm_provider="gemini"))
+
+
+def test_agent_and_extraction_models_are_set_separately(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OLLAMA_MODEL", "modele-extraction")
+    monkeypatch.setenv("OLLAMA_AGENT_MODEL", "modele-chef")
+
+    settings = LLMSettings()
+
+    assert (settings.ollama_model, settings.ollama_agent_model) == (
+        "modele-extraction",
+        "modele-chef",
+    )
