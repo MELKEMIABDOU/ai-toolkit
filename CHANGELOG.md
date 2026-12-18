@@ -6,6 +6,23 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Ajouté
+- `harness` : boucle d'agent avec registre d'outils, validation des arguments, délai par outil, troncature des résultats et journal JSONL.
+- `harness` : garde-fous (nombre de tours, budget de tokens, arrêt après des échecs d'outils consécutifs).
+- `harness` : outils `calculator` (exact, sans `eval`) et `read_file` (limité à un dossier).
+- `harness` : commande `chat` dans le terminal (historique, `/reset`, traces des outils).
+- `core` : appel d'outils natif avec Ollama ; modèle du chef réglable à part (`OLLAMA_AGENT_MODEL`, par défaut `qwen3:4b`).
+- ADR 0004 : architecture de l'agent.
+
+### Corrigé
+- Réponse vide du modèle : erreur explicite au lieu d'une réponse blanche ; réflexion activée pour l'appel d'outils.
+
+### Modifié
+- Réseau WSL en mode NAT : `OLLAMA_BASE_URL` lue depuis l'environnement (amendement de l'ADR 0001).
+- Délai de connexion à Ollama : 5 s.
+
 ## [0.2.0] - 2026-12-17
 
 ### Ajouté
@@ -39,5 +56,5 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 - Branche `main` protégée : PR et CI verte obligatoires, pas de force push.
 - Secret scanning et push protection, alertes Dependabot, analyse CodeQL.
 
-[Unreleased]: https://github.com/MELKEMIABDOU/ai-toolkit/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/MELKEMIABDOU/ai-toolkit/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/MELKEMIABDOU/ai-toolkit/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/MELKEMIABDOU/ai-toolkit/compare/v0.2.0...v0.3.0

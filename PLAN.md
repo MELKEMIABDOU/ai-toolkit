@@ -55,6 +55,24 @@ Pour chaque étape :
 
 ---
 
+### Priorités (décidées le 2026-12-18)
+
+D'abord un **socle agentique minimal et extensible** (phase A), puis la **production** (B, C, D).
+
+| Phase | Contenu | Étapes du plan |
+|---|---|---|
+| A1–A2 | harness, adaptateur Ollama avec appel d'outils, commande `chat` | 2 ✅ |
+| A6 | évaluation du routage → choix du modèle chef (ADR 0005) | 8 (partiel) |
+| A3 | client MCP (SDK officiel) | 3 |
+| A4 | skills chargés à la demande (`SKILL.md`) | 5 (partiel) |
+| A5 | serveur MCP RAG : Docling, Qdrant, reranker, recall@5 | 4 |
+| B | industrialiser : FastAPI, Docker, CI/CD, déploiement | 10 |
+| C | observabilité : OpenTelemetry, Langfuse, coûts, latence, qualité | 9, 8 |
+| D | sécurité : permissions, validation humaine, conteneur, authentification | 7 |
+
+Reportés : SearXNG, appel d'outils Gemini, comparaisons RAG poussées. LangGraph : étape 6.
+
+
 ## Structure cible du dépôt
 
 ```
@@ -164,21 +182,24 @@ Les skills et tools commerciaux vivent dans un **dépôt privé**, qui utilise `
 
 **Objectif** : comprendre ce qu'est un agent en l'écrivant **sans framework**.
 
-- [ ] `harness/loop.py` : la boucle → appel du LLM → appels de tools ? → exécution → résultat renvoyé au LLM → recommencer
-- [ ] Registre de tools : nom, description, schéma d'entrée, fonction Python
-- [ ] Garde-fous : nombre maximal d'étapes, délai maximal par tool, budget de tokens, conditions d'arrêt
-- [ ] Erreur d'un tool → renvoyée au LLM sous forme de message (l'agent peut corriger), sans faire planter la boucle
-- [ ] Journal de chaque tour (JSONL) : messages, appels de tools, tokens, durée
-- [ ] 3 tools simples : `read_file`, `extract_text` (de `core`), `calculator`
-- [ ] Tests : un LLM factice (*mock*) qui joue un scénario fixe, pour tester la boucle sans payer d'API
+- [x] `harness/loop.py` : la boucle → appel du LLM → appels de tools ? → exécution → résultat renvoyé au LLM → recommencer
+- [x] Registre de tools : nom, description, schéma d'entrée, fonction Python
+- [x] Garde-fous : nombre maximal d'étapes, délai maximal par tool, budget de tokens, arrêt après 3 tours d'outils en échec
+- [x] Erreur d'un tool → renvoyée au LLM sous forme de message (l'agent peut corriger), sans faire planter la boucle
+- [x] Journal de chaque tour (JSONL) : messages, appels de tools, tokens, durée
+- [x] Tools `read_file` (limité à un dossier) et `calculator` (exact, sans `eval`) ; `extract_text` (PDF) **déplacé en A5** (Docling)
+- [x] Tests : un LLM factice (*mock*) qui joue un scénario fixe, pour tester la boucle sans payer d'API
+- [x] *(ajouté)* Adaptateur Ollama avec appel d'outils natif + commande `chat` dans le terminal
 
-**Critères de fin** : l'agent extrait un bon de commande en appelant lui-même `extract_text` ; la boucle est testée avec le mock.
+**Critères de fin** *(modifiés le 2026-12-18)* : avec un vrai modèle (`qwen3:4b`), l'agent lit un bon de commande texte et calcule le total en enchaînant `read_file` et `calculator` ; il refuse de lire hors de son dossier ; la boucle est testée avec le mock. L'extraction de PDF par l'agent passe en A5.
 **Concepts** : **harness**, boucle agentique, tool calling, gestion des erreurs, déterminisme des tests.
 
 ### 🎓 Niveau senior
-_(à remplir après la revue)_
-
----
+- **Un modèle se choisit par tâche, sur une mesure** : `qwen3:8b` = 98 % en extraction mais 0/4 appels d'outils ; `qwen3:4b` = 4/4.
+- **Les tests avec un LLM factice prouvent la mécanique, pas le comportement du modèle** : `think=False` passait les tests mais rendait des réponses vides en vrai.
+- **Une panne doit être bruyante** : réponse vide → erreur explicite ; serveur injoignable → échec en 5 s.
+- **Un prompt ne garantit rien** : le modèle a calculé de tête une fois malgré la règle → mesurer (A6).
+- Limites assumées : latence due à la réflexion (jusqu'à 119 s), contexte non compacté, journal en clair.
 
 ## Étape 3 : MCP (1 jour et demi)
 
@@ -340,7 +361,7 @@ _(à remplir après la revue)_
 | 0 | 2026-12-14 | 2026-12-15 | `etape-0` | |
 | 0 bis | 2026-12-15 | 2026-12-15 | `v0.1.0` | |
 | 1 | 2026-12-16 | 2026-12-17 | `etape-1` | |
-| 2 | | | | |
+| 2 | 2026-12-17 | 2026-12-18 | `etape-2` | |
 | 3 | | | | |
 | 4 | | | | |
 | 5 | | | | |
