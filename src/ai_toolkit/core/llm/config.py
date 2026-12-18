@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from ai_toolkit.core.llm.gemini import GeminiChat
 from ai_toolkit.core.llm.ollama import OllamaChat
 from ai_toolkit.core.llm.retry import JsonRetryLLM
+from ai_toolkit.core.ports.agent import ToolCallingLLM
 from ai_toolkit.core.ports.llm import ChatBackend, StructuredLLM
 
 
@@ -18,6 +19,7 @@ class LLMSettings(BaseSettings):
     llm_max_attempts: int = 2
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:8b"
+    ollama_num_ctx: int = 8192
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash"
 
@@ -30,5 +32,19 @@ def build_llm(settings: LLMSettings | None = None) -> StructuredLLM:
             raise ValueError("GEMINI_API_KEY manquante (voir .env.example)")
         backend = GeminiChat(settings.gemini_api_key.get_secret_value(), settings.gemini_model)
     else:
-        backend = OllamaChat(settings.ollama_base_url, settings.ollama_model)
+        backend = _ollama(settings)
     return JsonRetryLLM(backend, settings.llm_max_attempts)
+
+
+def build_agent_llm(settings: LLMSettings | None = None) -> ToolCallingLLM:
+    """LLM « chef » pour la boucle d'agent (appel d'outils natif)."""
+    settings = settings or LLMSettings()
+    if settings.llm_provider == "gemini":
+        raise NotImplementedError("Appel d'outils avec Gemini : pas encore disponible.")
+    return _ollama(settings)
+
+
+def _ollama(settings: LLMSettings) -> OllamaChat:
+    return OllamaChat(
+        settings.ollama_base_url, settings.ollama_model, num_ctx=settings.ollama_num_ctx
+    )

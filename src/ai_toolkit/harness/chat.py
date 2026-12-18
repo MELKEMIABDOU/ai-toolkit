@@ -1,0 +1,98 @@
+"""Discuter avec l'agent dans le terminal : `uv run python -m ai_toolkit.harness.chat`."""
+
+import argparse
+import json
+import time
+from collections.abc import Sequence
+from pathlib import Path
+
+from ai_toolkit.core.llm.config import build_agent_llm
+from ai_toolkit.core.llm.http import ProviderError
+from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
+from ai_toolkit.harness.builtin import calculator, make_read_file
+from ai_toolkit.harness.journal import JsonlJournal
+from ai_toolkit.harness.loop import AgentResult, run_agent
+from ai_toolkit.harness.tools import Tool, ToolRegistry
+
+EXIT_WORDS = {"", "exit", "quit", "q"}
+
+
+def build_registry(root: Path | None) -> ToolRegistry:
+    """Moindre privilège : `read_file` n'existe que si l'on donne un dossier."""
+    tools: list[Tool] = [calculator]
+    if root is not None:
+        tools.append(make_read_file(root))
+    return ToolRegistry(tools)
+
+
+def trace_lines(messages: Sequence[AgentMessage]) -> list[str]:
+    """Ce que l'agent a fait : chaque appel d'outil et son résultat (raccourci)."""
+    lines = []
+    for message in messages:
+        for call in message.tool_calls:
+            lines.append(f"  -> {call.name}({json.dumps(call.arguments, ensure_ascii=False)})")
+        if message.role == "tool":
+            lines.append(f"  <- {message.content[:120]}")
+    return lines
+
+
+def ask(
+    llm: ToolCallingLLM,
+    registry: ToolRegistry,
+    question: str,
+    history: Sequence[AgentMessage],
+    journal: JsonlJournal,
+) -> AgentResult:
+    start = time.perf_counter()
+    result = run_agent(llm, registry, question, history=history, journal=journal)
+    new_messages = result.messages[len(history) + 2 :]  # sans système, historique, question
+    for line in trace_lines(new_messages):
+        print(line)
+    print(f"agent> {result.answer}")
+    status = "" if result.stop_reason == "final" else f", arrêt : {result.stop_reason}"
+    print(
+        f"  ({result.steps} tours, {result.input_tokens}+{result.output_tokens} tokens, "
+        f"{time.perf_counter() - start:.1f} s{status})"
+    )
+    return result
+
+
+def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Discuter avec l'agent ai-toolkit.")
+    parser.add_argument("--root", type=Path, help="dossier lisible par read_file (sinon : aucun)")
+    parser.add_argument("--journal", type=Path, default=Path("logs/agent.jsonl"))
+    parser.add_argument("--prompt", help="poser une seule question, puis quitter")
+    args = parser.parse_args(argv)
+
+    llm = llm or build_agent_llm()
+    registry = build_registry(args.root)
+    journal = JsonlJournal(args.journal)
+    print(f"Outils : {', '.join(s.name for s in registry.specs())}")
+
+    if args.prompt:
+        ask(llm, registry, args.prompt, (), journal)
+        return
+
+    print("Tapez votre question (/reset pour oublier la conversation, Entrée vide pour quitter).")
+    history: list[AgentMessage] = []
+    while True:
+        try:
+            question = input("vous> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if question.lower() in EXIT_WORDS:
+            break
+        if question == "/reset":
+            history = []
+            print("  (conversation oubliée)")
+            continue
+        try:
+            result = ask(llm, registry, question, history, journal)
+        except ProviderError as exc:
+            print(f"  Erreur du modèle : {exc}")
+            continue
+        history = result.messages[1:]  # tout sauf le message système
+
+
+if __name__ == "__main__":
+    main()

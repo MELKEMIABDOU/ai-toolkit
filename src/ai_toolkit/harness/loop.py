@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import Literal
@@ -42,12 +43,14 @@ def run_agent(
     user_prompt: str,
     *,
     system: str | None = None,
+    history: Sequence[AgentMessage] = (),
     limits: Limits = Limits(),
     journal: JsonlJournal | None = None,
 ) -> AgentResult:
     run_id = uuid.uuid4().hex[:8]
     messages = [
         AgentMessage("system", system if system is not None else load_system_prompt()),
+        *history,  # tours précédents de la conversation (sans le message système)
         AgentMessage("user", user_prompt),
     ]
     tokens_in = tokens_out = 0

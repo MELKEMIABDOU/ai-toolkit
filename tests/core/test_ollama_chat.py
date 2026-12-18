@@ -1,11 +1,13 @@
 import json
+from typing import Any
 
 import httpx
 import pytest
 from pydantic import BaseModel
 
-from ai_toolkit.core.llm.config import build_llm
+from ai_toolkit.core.llm.config import build_agent_llm, build_llm
 from ai_toolkit.core.llm.ollama import OllamaChat
+from ai_toolkit.core.ports.agent import AgentMessage, ToolCall, ToolSpec
 from ai_toolkit.core.ports.llm import Message
 
 
@@ -32,3 +34,76 @@ def test_real_ollama() -> None:
     result = build_llm().generate_json("Réponds en JSON.", "Capitale de la France ?", Capital)
 
     assert result.city.lower() == "paris"
+
+
+def test_tools_and_tool_messages_are_sent_in_ollama_format() -> None:
+    seen: dict[str, Any] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(request.content))
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    chat = OllamaChat(
+        "http://test", "qwen3:8b", transport=httpx.MockTransport(handler), num_ctx=4096
+    )
+    history = [
+        AgentMessage("user", "2+2 ?"),
+        AgentMessage(
+            "assistant", tool_calls=(ToolCall("c1", "calculator", {"expression": "2+2"}),)
+        ),
+        AgentMessage("tool", "4", tool_call_id="c1", name="calculator"),
+    ]
+
+    chat.reply(history, [ToolSpec("calculator", "Calcule", {"type": "object"})])
+
+    assert seen["tools"][0]["function"]["name"] == "calculator"
+    assert seen["messages"][1]["tool_calls"][0]["function"]["arguments"] == {"expression": "2+2"}
+    assert seen["messages"][2] == {"role": "tool", "content": "4", "tool_name": "calculator"}
+    assert seen["options"]["num_ctx"] == 4096
+    assert "format" not in seen
+
+
+@pytest.mark.parametrize("arguments", [{"expression": "2+2"}, '{"expression": "2+2"}'])
+def test_tool_calls_and_tokens_are_read_from_the_response(arguments: object) -> None:
+    response = {
+        "message": {
+            "content": "",
+            "tool_calls": [{"function": {"name": "calculator", "arguments": arguments}}],
+        },
+        "prompt_eval_count": 120,
+        "eval_count": 15,
+    }
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+
+    reply = OllamaChat("http://test", "m", transport=transport).reply([], [])
+
+    (call,) = reply.message.tool_calls
+    assert (call.name, call.arguments) == ("calculator", {"expression": "2+2"})
+    assert (reply.input_tokens, reply.output_tokens) == (120, 15)
+
+
+def test_unreadable_arguments_are_passed_on_for_the_registry_to_reject() -> None:
+    response = {"message": {"tool_calls": [{"function": {"name": "x", "arguments": "{oops"}}]}}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+
+    reply = OllamaChat("http://test", "m", transport=transport).reply([], [])
+
+    assert reply.message.tool_calls[0].arguments == {"_raw": "{oops"}
+
+
+@pytest.mark.integration
+def test_real_ollama_calls_the_calculator() -> None:
+    """Vrai appel : le modèle doit choisir la calculatrice (`uv run pytest -m integration`)."""
+    reply = build_agent_llm().reply(
+        [AgentMessage("user", "Combien font 1234,5 fois 17,5 ? Utilise l'outil.")],
+        [ToolSpec("calculator", "Calcule une expression arithmétique.", CALC_SCHEMA)],
+    )
+
+    assert [c.name for c in reply.message.tool_calls] == ["calculator"]
+
+
+CALC_SCHEMA = {
+    "type": "object",
+    "properties": {"expression": {"type": "string"}},
+    "required": ["expression"],
+}

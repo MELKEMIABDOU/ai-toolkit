@@ -23,3 +23,6 @@ htmlcov/
 
 # Données réelles : jamais dans le dépôt (voir docs/brief.md)
 data/private/
+
+# Journaux d'exécution de l'agent (peuvent contenir des données)
+logs/

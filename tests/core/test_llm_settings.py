@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_toolkit.core.llm.config import LLMSettings
+from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
 
 
 def test_environment_variable_wins_over_env_file(
@@ -23,3 +23,8 @@ def test_env_file_is_used_when_no_environment_variable(
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
 
     assert LLMSettings().ollama_base_url == "http://10.0.0.5:11434"
+
+
+def test_agent_llm_with_gemini_is_not_available_yet() -> None:
+    with pytest.raises(NotImplementedError):
+        build_agent_llm(LLMSettings(llm_provider="gemini"))
