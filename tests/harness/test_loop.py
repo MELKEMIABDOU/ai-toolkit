@@ -95,3 +95,27 @@ def test_harness_never_imports_skills() -> None:
     """ADR 0002 : le harness reste générique."""
     for path in Path("src/ai_toolkit/harness").rglob("*.py"):
         assert "ai_toolkit.skills" not in path.read_text(encoding="utf-8"), path
+
+
+def test_repeated_tool_errors_stop_the_agent_early() -> None:
+    failing = [call_calculator("deux + deux", f"c{i}") for i in range(10)]
+
+    result = run_agent(ScriptedLLM(*failing), REGISTRY, "?", limits=Limits(max_steps=8))
+
+    assert (result.stop_reason, result.steps) == ("tool_errors", 3)
+    assert "Élément non autorisé" in result.answer
+
+
+def test_a_successful_tool_call_resets_the_error_count() -> None:
+    llm = ScriptedLLM(
+        call_calculator("deux", "c1"),
+        call_calculator("deux", "c2"),
+        call_calculator("2 + 2", "c3"),
+        call_calculator("deux", "c4"),
+        call_calculator("deux", "c5"),
+        answer("4"),
+    )
+
+    result = run_agent(llm, REGISTRY, "?")
+
+    assert (result.stop_reason, result.steps) == ("final", 6)

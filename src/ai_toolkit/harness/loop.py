@@ -11,7 +11,7 @@ from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.tools import ToolRegistry
 
 PROMPT_VERSION = "system.v1"
-StopReason = Literal["final", "max_steps", "token_budget"]
+StopReason = Literal["final", "max_steps", "token_budget", "tool_errors"]
 
 
 def load_system_prompt(version: str = PROMPT_VERSION) -> str:
@@ -23,6 +23,7 @@ class Limits:
     max_steps: int = 8
     tool_timeout_s: float = 30.0
     max_total_tokens: int = 20_000
+    max_consecutive_tool_errors: int = 3  # anti-boucle : stop après N tours ratés
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ def run_agent(
         AgentMessage("user", user_prompt),
     ]
     tokens_in = tokens_out = 0
+    failed_steps = 0  # tours consécutifs où tous les appels d'outils ont échoué
 
     def result(answer: str, reason: StopReason, step: int) -> AgentResult:
         return AgentResult(answer, reason, step, tokens_in, tokens_out, messages)
@@ -93,7 +95,14 @@ def run_agent(
 
         if not reply.message.tool_calls:
             return result(reply.message.content, "final", step)
+        failed_steps = failed_steps + 1 if all(t["is_error"] for t in tool_log) else 0
+        if failed_steps >= limits.max_consecutive_tool_errors:
+            last_error = messages[-1].content[:200]
+            return result(
+                f"Arrêt : {failed_steps} tours d'outils en échec. Dernière erreur : {last_error}",
+                "tool_errors",
+                step,
+            )
         if tokens_in + tokens_out >= limits.max_total_tokens:
             return result("Arrêt : budget de tokens atteint.", "token_budget", step)
-
     return result("Arrêt : nombre maximal d'étapes atteint.", "max_steps", limits.max_steps)
