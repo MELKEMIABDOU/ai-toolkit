@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from ai_toolkit.core.llm.http import post_json
+from ai_toolkit.core.llm.http import ProviderError, post_json
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
 from ai_toolkit.core.ports.llm import Message
 
@@ -21,16 +21,22 @@ class OllamaChat:
         transport: httpx.BaseTransport | None = None,
         retry_delay: float = 1.0,
         num_ctx: int | None = None,
+        think_with_tools: bool = True,
     ) -> None:
         self._model = model
+        # qwen3 + appel d'outils : avec think=False, Ollama 0.32 renvoie une réponse vide.
+        self._think_with_tools = think_with_tools
         self._retry_delay = retry_delay
         self._options: dict[str, Any] = {"temperature": 0}
         if num_ctx is not None:
             self._options["num_ctx"] = num_ctx  # taille du contexte : à régler selon la VRAM
-        self._client = httpx.Client(base_url=base_url, timeout=timeout, transport=transport)
+        # Connexion courte (serveur injoignable : on le sait en 5 s), lecture longue (génération).
+        self._client = httpx.Client(
+            base_url=base_url, timeout=httpx.Timeout(timeout, connect=5.0), transport=transport
+        )
 
-    def _post(self, payload: dict[str, Any]) -> Any:
-        base = {"model": self._model, "stream": False, "think": False, "options": self._options}
+    def _post(self, payload: dict[str, Any], *, think: bool = False) -> Any:
+        base = {"model": self._model, "stream": False, "think": think, "options": self._options}
         return post_json(self._client, "/api/chat", base | payload, retry_delay=self._retry_delay)
 
     def chat(self, messages: Sequence[Message], json_schema: dict[str, Any]) -> str:
@@ -58,7 +64,7 @@ class OllamaChat:
                 }
                 for t in tools
             ]
-        data = self._post(payload)
+        data = self._post(payload, think=self._think_with_tools)
         message = data["message"]
         calls = tuple(
             ToolCall(
@@ -68,8 +74,14 @@ class OllamaChat:
             )
             for call in message.get("tool_calls") or []
         )
+        content = message.get("content") or ""
+        if not content and not calls:
+            raise ProviderError(
+                f"Réponse vide de {self._model} ({data.get('eval_count', 0)} tokens générés) : "
+                "ni texte ni appel d'outil. Essayer avec le mode réflexion (think) activé."
+            )
         return LLMReply(
-            AgentMessage("assistant", message.get("content") or "", tool_calls=calls),
+            AgentMessage("assistant", content, tool_calls=calls),
             input_tokens=int(data.get("prompt_eval_count", 0)),
             output_tokens=int(data.get("eval_count", 0)),
         )

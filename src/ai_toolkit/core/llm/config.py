@@ -20,6 +20,7 @@ class LLMSettings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:8b"
     ollama_num_ctx: int = 8192
+    ollama_agent_think: bool = True
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash"
 
@@ -46,5 +47,8 @@ def build_agent_llm(settings: LLMSettings | None = None) -> ToolCallingLLM:
 
 def _ollama(settings: LLMSettings) -> OllamaChat:
     return OllamaChat(
-        settings.ollama_base_url, settings.ollama_model, num_ctx=settings.ollama_num_ctx
+        settings.ollama_base_url,
+        settings.ollama_model,
+        num_ctx=settings.ollama_num_ctx,
+        think_with_tools=settings.ollama_agent_think,
     )

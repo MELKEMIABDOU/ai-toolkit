@@ -6,6 +6,7 @@ import pytest
 from pydantic import BaseModel
 
 from ai_toolkit.core.llm.config import build_agent_llm, build_llm
+from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.llm.ollama import OllamaChat
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCall, ToolSpec
 from ai_toolkit.core.ports.llm import Message
@@ -17,6 +18,7 @@ def test_request_sent_to_ollama() -> None:
         assert request.url.path == "/api/chat"
         assert body["format"] == {"type": "object"}
         assert body["stream"] is False
+        assert body["think"] is False  # extraction : pas de réflexion
         return httpx.Response(200, json={"message": {"content": "{}"}})
 
     chat = OllamaChat("http://test", "qwen3:8b", transport=httpx.MockTransport(handler))
@@ -60,6 +62,7 @@ def test_tools_and_tool_messages_are_sent_in_ollama_format() -> None:
     assert seen["messages"][1]["tool_calls"][0]["function"]["arguments"] == {"expression": "2+2"}
     assert seen["messages"][2] == {"role": "tool", "content": "4", "tool_name": "calculator"}
     assert seen["options"]["num_ctx"] == 4096
+    assert seen["think"] is True  # appel d'outils : réflexion activée par défaut
     assert "format" not in seen
 
 
@@ -107,3 +110,11 @@ CALC_SCHEMA = {
     "properties": {"expression": {"type": "string"}},
     "required": ["expression"],
 }
+
+
+def test_empty_reply_is_an_error_not_a_silent_blank_answer() -> None:
+    response = {"message": {"role": "assistant", "content": ""}, "eval_count": 37}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+
+    with pytest.raises(ProviderError, match="Réponse vide"):
+        OllamaChat("http://test", "m", transport=transport).reply([], [])
