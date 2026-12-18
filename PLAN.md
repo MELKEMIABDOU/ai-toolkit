@@ -73,6 +73,37 @@ D'abord un **socle agentique minimal et extensible** (phase A), puis la **produc
 Reportés : SearXNG, appel d'outils Gemini, comparaisons RAG poussées. LangGraph : étape 6.
 
 
+### Idées retenues (backlog, mis à jour le 2026-12-18)
+
+**Évaluation**
+- `pass@k` (capacité) et `pass^k` (fiabilité) par question avec `--runs 3` ; réponse et arguments dans les échecs.
+- 3 types de tests : déterministes (pytest), trajectoires (outil + arguments), LLM juge local (étape 8).
+- Chaque nouvel outil (MCP, skill, RAG) ajoute des questions à l'évaluation du routage ; relancer à chaque changement de modèle, de prompt ou d'Ollama.
+- Refaire A6 avec 3 exécutions (2080 Ti) ; réévaluer `qwen3:8b` sur `calculator`.
+
+**Harness et contexte**
+- Sessions : `chat --continue` et `--resume` (JSONL local, hors Git, durée de conservation).
+- Compactage des anciens tours ; gros résultats d'outils écrits dans un fichier, seul un résumé va au modèle.
+- Outils MCP avec préfixe (`docs_search`, `web_search`) ; demander une précision si la demande est ambiguë.
+- Au-delà d'environ 50 outils : recherche d'outils ou routeur en amont.
+- Prompt `system.v2` contre le calcul de tête, mesuré avec l'évaluation.
+- Mémoire à long terme seulement si besoin : lisible et corrigeable par l'utilisateur (risque d'empoisonnement).
+
+**Capacités**
+- MCP : tools d'abord, puis resources et prompts ; serveurs officiels uniquement, versions fixées.
+- RAG = serveur MCP (`search_docs`, `read_document_section`, `list_sources`) : qualité de recherche d'abord (recall@5), puis comportement (citer, refuser).
+- Skills au format `SKILL.md`, chargés à la demande ; aucun skill communautaire non relu.
+- Outil `ask_user` : validation humaine avant toute action irréversible.
+
+**Production**
+- Exécution durable pour les pauses humaines (LangGraph + checkpointer Postgres, ou DBOS) : étape 6.
+- Générateur et évaluateur séparés (évaluateur sans outils d'écriture) : étape 6.
+- Routage par modèle (petit modèle pour les tâches simples) : après mesures.
+- Mode « air-gapped » : poids, images Docker et paquets téléchargés une fois, puis réseau coupé.
+- Traces : Langfuse ou Opik (vérifier les licences : Arize Phoenix est sous Elastic License 2.0).
+- Red teaming : Promptfoo, garak ; Ragas pour le RAG.
+- Avant d'adopter une dépendance : vérifier qu'elle est maintenue, et sa licence.
+
 ## Structure cible du dépôt
 
 ```
