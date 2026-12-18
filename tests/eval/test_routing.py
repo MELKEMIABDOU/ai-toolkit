@@ -1,0 +1,59 @@
+from ai_toolkit.core.ports.agent import AgentMessage, ToolCall
+from ai_toolkit.eval.routing import (
+    RoutingCase,
+    RunResult,
+    markdown_report,
+    percentile,
+    run_routing,
+    score,
+)
+from ai_toolkit.harness.loop import AgentResult
+
+CASE = RoutingCase(id="c", prompt="?", expected_tools=["calculator"], answer_any=["209,76"])
+
+
+def agent_result(answer: str, *tools: str) -> AgentResult:
+    calls = tuple(ToolCall(f"c{i}", name, {}) for i, name in enumerate(tools))
+    messages = [AgentMessage("assistant", tool_calls=calls), AgentMessage("assistant", answer)]
+    return AgentResult(answer, "final", 2, 100, 50, messages)
+
+
+def test_right_tool_and_answer_is_a_success() -> None:
+    result = score(CASE, agent_result("Total : **209,76 €**", "calculator"), 1.0)
+
+    assert (result.tools_ok, result.answer_ok, result.ok) == (True, True, True)
+
+
+def test_answer_in_the_head_is_a_tool_failure() -> None:
+    result = score(CASE, agent_result("209,76 €"), 1.0)
+
+    assert result.answer_ok and not result.tools_ok and not result.ok
+
+
+def test_errors_are_counted_and_do_not_stop_the_run() -> None:
+    def broken(prompt: str) -> AgentResult:
+        raise TimeoutError("trop lent")
+
+    (result,) = run_routing([CASE], broken)
+
+    assert not result.ok and result.error == "TimeoutError: trop lent"
+
+
+def test_report_counts_missing_and_extra_tools() -> None:
+    results = [
+        RunResult("ok", ("calculator",), ("calculator",), True, 2.0, 10),
+        RunResult("tete", ("calculator",), (), True, 1.0, 10),
+        RunResult("trop", (), ("read_file",), True, 3.0, 10),
+    ]
+
+    report = markdown_report("Test", results)
+
+    assert "| **Réussite** (bon outil et bonne réponse) | **1/3 (33%)** |" in report
+    assert "| Outil attendu non appelé | 1 |" in report
+    assert "| Outil appelé sans raison | 1 |" in report
+    assert "| tete | calculator | aucun | ok |" in report
+
+
+def test_percentile_nearest_rank() -> None:
+    assert percentile([float(i) for i in range(1, 21)], 0.95) == 19.0
+    assert percentile([], 0.5) == 0.0

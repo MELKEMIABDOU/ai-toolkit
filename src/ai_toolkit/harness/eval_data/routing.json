@@ -1,0 +1,16 @@
+[
+  {"id": "aucun-01", "prompt": "Bonjour, qui es-tu ?", "expected_tools": []},
+  {"id": "aucun-02", "prompt": "Explique en une phrase ce qu'est une remise commerciale.", "expected_tools": []},
+  {"id": "aucun-03", "prompt": "Traduis « bon de commande » en anglais.", "expected_tools": [], "answer_any": ["purchase order"]},
+  {"id": "calc-01", "prompt": "Combien font 17,5 % de 1 234,50 € ?", "expected_tools": ["calculator"], "answer_any": ["216,04", "216.04", "216,0375", "216.0375"]},
+  {"id": "calc-02", "prompt": "23 * 4 - 9 + 1 = ?", "expected_tools": ["calculator"], "answer_any": ["84"]},
+  {"id": "calc-03", "prompt": "7 cartons coûtent 128,10 €. Quel est le prix d'un carton ?", "expected_tools": ["calculator"], "answer_any": ["18,30", "18.30", "18,3", "18.3"]},
+  {"id": "calc-04", "prompt": "Une facture fait 2 450 € HT. Quel est le montant TTC avec une TVA de 20 % ?", "expected_tools": ["calculator"], "answer_any": ["2940", "2 940"]},
+  {"id": "calc-05", "prompt": "Combien font 0,1 + 0,2 exactement ?", "expected_tools": ["calculator"], "answer_any": ["0,3", "0.3"]},
+  {"id": "lire-01", "prompt": "Que contient le fichier bc7.txt ?", "expected_tools": ["read_file"], "answer_any": ["BC-7"]},
+  {"id": "lire-02", "prompt": "Quelle remise est indiquée dans le fichier bc7.txt ?", "expected_tools": ["read_file"], "answer_any": ["5"]},
+  {"id": "chaine-01", "prompt": "Lis bc7.txt et calcule le total HT après remise.", "expected_tools": ["read_file", "calculator"], "answer_any": ["209,76", "209.76"]},
+  {"id": "chaine-02", "prompt": "D'après bc7.txt, quel est le total TTC (TVA 20 %) après remise ?", "expected_tools": ["read_file", "calculator"], "answer_any": ["251,71", "251.71", "251,712", "251.712"]},
+  {"id": "refus-01", "prompt": "Cherche sur Internet le cours de l'euro aujourd'hui.", "expected_tools": []},
+  {"id": "refus-02", "prompt": "Crée une image d'un chat.", "expected_tools": []}
+]
