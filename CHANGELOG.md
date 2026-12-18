@@ -9,7 +9,7 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 ### Ajouté
 - `eval` : évaluation du routage de l'agent (bon outil, bonne réponse, latence, tokens) ; 14 questions synthétiques.
 - ADR 0005 : choix du modèle chef (`qwen3:4b`, 14/14).
-
+uv
 ## [0.3.0] - 2026-12-18
 
 ### Ajouté

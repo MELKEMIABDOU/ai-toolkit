@@ -3,6 +3,7 @@ from ai_toolkit.eval.routing import (
     RoutingCase,
     RunResult,
     markdown_report,
+    pass_rates,
     percentile,
     run_routing,
     score,
@@ -13,7 +14,7 @@ CASE = RoutingCase(id="c", prompt="?", expected_tools=["calculator"], answer_any
 
 
 def agent_result(answer: str, *tools: str) -> AgentResult:
-    calls = tuple(ToolCall(f"c{i}", name, {}) for i, name in enumerate(tools))
+    calls = tuple(ToolCall(f"c{i}", name, {"x": 1}) for i, name in enumerate(tools))
     messages = [AgentMessage("assistant", tool_calls=calls), AgentMessage("assistant", answer)]
     return AgentResult(answer, "final", 2, 100, 50, messages)
 
@@ -22,6 +23,8 @@ def test_right_tool_and_answer_is_a_success() -> None:
     result = score(CASE, agent_result("Total : **209,76 €**", "calculator"), 1.0)
 
     assert (result.tools_ok, result.answer_ok, result.ok) == (True, True, True)
+    assert result.calls == ('calculator({"x": 1})',)
+    assert result.answer == "Total : **209,76 €**"
 
 
 def test_answer_in_the_head_is_a_tool_failure() -> None:
@@ -42,8 +45,8 @@ def test_errors_are_counted_and_do_not_stop_the_run() -> None:
 def test_report_counts_missing_and_extra_tools() -> None:
     results = [
         RunResult("ok", ("calculator",), ("calculator",), True, 2.0, 10),
-        RunResult("tete", ("calculator",), (), True, 1.0, 10),
-        RunResult("trop", (), ("read_file",), True, 3.0, 10),
+        RunResult("tete", ("calculator",), (), True, 1.0, 10, answer="84 | facile"),
+        RunResult("trop", (), ("read_file",), True, 3.0, 10, calls=('read_file({"path": "a"})',)),
     ]
 
     report = markdown_report("Test", results)
@@ -51,7 +54,20 @@ def test_report_counts_missing_and_extra_tools() -> None:
     assert "| **Réussite** (bon outil et bonne réponse) | **1/3 (33%)** |" in report
     assert "| Outil attendu non appelé | 1 |" in report
     assert "| Outil appelé sans raison | 1 |" in report
-    assert "| tete | calculator | aucun | ok |" in report
+    assert "| tete | calculator | aucun | ok | 84 \\| facile |" in report
+    assert '| trop | aucun | read_file({"path": "a"}) |' in report
+
+
+def test_pass_at_k_measures_capability_and_pass_hat_k_reliability() -> None:
+    results = [
+        RunResult("stable", (), (), True, 1.0, 1),
+        RunResult("stable", (), (), True, 1.0, 1),
+        RunResult("instable", (), (), True, 1.0, 1),
+        RunResult("instable", (), ("x",), True, 1.0, 1),
+    ]
+
+    assert pass_rates(results) == (2, 1.0, 0.5)
+    assert "| pass^2 (réussi 2 fois sur 2) | 50% des questions |" in markdown_report("T", results)
 
 
 def test_percentile_nearest_rank() -> None:

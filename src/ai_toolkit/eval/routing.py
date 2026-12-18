@@ -1,8 +1,10 @@
 """Évaluation générique du routage d'un agent : bon outil, bonne réponse, latence, tokens."""
 
+import json
 import math
 import statistics
 import time
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -30,6 +32,8 @@ class RunResult:
     seconds: float
     output_tokens: int
     error: str | None = None
+    answer: str = ""  # début de la réponse, pour diagnostiquer sans relancer
+    calls: tuple[str, ...] = ()  # appels avec leurs arguments : calculator({"expression": "2*3"})
 
     @property
     def tools_ok(self) -> bool:
@@ -44,6 +48,14 @@ def called_tools(result: AgentResult) -> tuple[str, ...]:
     return tuple(c.name for m in result.messages for c in m.tool_calls)
 
 
+def calls_with_arguments(result: AgentResult) -> tuple[str, ...]:
+    return tuple(
+        f"{c.name}({json.dumps(c.arguments, ensure_ascii=False)})"
+        for m in result.messages
+        for c in m.tool_calls
+    )
+
+
 def score(case: RoutingCase, result: AgentResult, seconds: float) -> RunResult:
     answer = normalize(result.answer)
     answer_ok = not case.answer_any or any(normalize(a) in answer for a in case.answer_any)
@@ -54,6 +66,8 @@ def score(case: RoutingCase, result: AgentResult, seconds: float) -> RunResult:
         answer_ok,
         seconds,
         result.output_tokens,
+        answer=result.answer[:120],
+        calls=calls_with_arguments(result),
     )
 
 
@@ -89,8 +103,30 @@ def percentile(values: list[float], q: float) -> float:
     return ordered[max(0, math.ceil(q * len(ordered)) - 1)] if ordered else 0.0
 
 
+def pass_rates(results: list[RunResult]) -> tuple[int, float, float]:
+    """(k, pass@k, pass^k) : réussi au moins une fois (capacité) / à chaque fois (fiabilité)."""
+    by_case: dict[str, list[bool]] = defaultdict(list)
+    for r in results:
+        by_case[r.case_id].append(r.ok)
+    if not by_case:
+        return 0, 0.0, 0.0
+    k = min(len(runs) for runs in by_case.values())
+    n = len(by_case)
+    return (
+        k,
+        sum(any(runs) for runs in by_case.values()) / n,
+        sum(all(runs) for runs in by_case.values()) / n,
+    )
+
+
+def _cell(text: str) -> str:
+    """Texte sûr dans une cellule de tableau Markdown."""
+    return " ".join(text.split()).replace("|", "\\|")
+
+
 def markdown_report(title: str, results: list[RunResult]) -> str:
     n = len(results) or 1
+    k, pass_at_k, pass_hat_k = pass_rates(results)
 
     def rate(count: int) -> str:
         return f"{count}/{len(results)} ({count / n:.0%})"
@@ -107,6 +143,8 @@ def markdown_report(title: str, results: list[RunResult]) -> str:
         f"| **Réussite** (bon outil et bonne réponse) | **{rate(sum(r.ok for r in results))}** |",
         f"| Bon choix d'outils | {rate(sum(r.tools_ok for r in results))} |",
         f"| Bonne réponse | {rate(sum(r.answer_ok for r in results))} |",
+        f"| pass@{k} (réussi au moins 1 fois sur {k}) | {pass_at_k:.0%} des questions |",
+        f"| pass^{k} (réussi {k} fois sur {k}) | {pass_hat_k:.0%} des questions |",
         f"| Outil attendu non appelé | {missing} |",
         f"| Outil appelé sans raison | {extra} |",
         f"| Erreurs | {sum(r.error is not None for r in results)} |",
@@ -120,14 +158,15 @@ def markdown_report(title: str, results: list[RunResult]) -> str:
         lines += [
             "## Échecs",
             "",
-            "| Cas | Outils attendus | Outils appelés | Réponse | Durée | Erreur |",
-            "|---|---|---|---|---|---|",
+            "| Cas | Outils attendus | Appels (arguments) | Réponse | Début de la réponse | Durée "
+            "| Erreur |",
+            "|---|---|---|---|---|---|---|",
         ]
         for r in failures:
             lines.append(
                 f"| {r.case_id} | {', '.join(r.expected) or 'aucun'} | "
-                f"{', '.join(r.called) or 'aucun'} | {'ok' if r.answer_ok else 'fausse'} | "
-                f"{r.seconds:.0f} s | {r.error or ''} |"
+                f"{_cell(', '.join(r.calls)) or 'aucun'} | {'ok' if r.answer_ok else 'fausse'} | "
+                f"{_cell(r.answer)} | {r.seconds:.0f} s | {_cell(r.error or '')} |"
             )
         lines.append("")
     return "\n".join(lines)
