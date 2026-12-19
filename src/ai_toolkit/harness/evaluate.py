@@ -2,15 +2,20 @@
 
 Lancer : `uv run python -m ai_toolkit.harness.evaluate --model qwen3:4b --runs 1`
 (le rapport sort sur la sortie standard, la progression sur la sortie d'erreur).
+
+Non-régression : `--runs 3 --min-pass-hat 0.9` renvoie le code 1 si moins de 90 % des questions
+réussissent à chaque exécution (`pass^k`).
 """
 
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
-from ai_toolkit.eval.routing import RoutingCase, markdown_report, run_routing
+from ai_toolkit.core.ports.agent import ToolCallingLLM
+from ai_toolkit.eval.routing import RoutingCase, markdown_report, pass_rates, run_routing
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.loop import PROMPT_VERSION, run_agent
 
@@ -22,12 +27,22 @@ def load_cases() -> list[RoutingCase]:
     return [RoutingCase.model_validate(case) for case in json.loads(text)]
 
 
-def main() -> None:
+def ratio(text: str) -> float:
+    value = float(text)
+    if not 0.0 <= value <= 1.0:
+        raise argparse.ArgumentTypeError("doit être entre 0 et 1 (0.9 = 90 %)")
+    return value
+
+
+def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -> int:
     parser = argparse.ArgumentParser(description="Évaluer le routage de l'agent.")
     parser.add_argument("--model", help="modèle Ollama du chef (défaut : OLLAMA_AGENT_MODEL)")
     parser.add_argument("--no-think", action="store_true", help="modèle sans mode réflexion")
     parser.add_argument("--runs", type=int, default=1, help="exécutions par question")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--min-pass-hat", type=ratio, help="seuil de non-régression sur pass^k (ex. 0.9)"
+    )
+    args = parser.parse_args(argv)
 
     base = LLMSettings()
     settings = base.model_copy(
@@ -36,14 +51,14 @@ def main() -> None:
             "ollama_agent_think": not args.no_think,
         }
     )
-    llm = build_agent_llm(settings)
+    agent_llm = llm or build_agent_llm(settings)
     registry = build_registry(DATA / "docs")
     cases = load_cases()
     print(f"{len(cases)} questions x {args.runs} exécution(s)", file=sys.stderr)
 
     results = run_routing(
         cases,
-        lambda prompt: run_agent(llm, registry, prompt),
+        lambda prompt: run_agent(agent_llm, registry, prompt),
         runs=args.runs,
         progress=lambda line: print(line, file=sys.stderr),
     )
@@ -54,6 +69,16 @@ def main() -> None:
     )
     print(markdown_report(title, results), end="")
 
+    if args.min_pass_hat is None:
+        return 0
+    k, _, pass_hat_k = pass_rates(results)
+    verdict = f"pass^{k} = {pass_hat_k:.0%}, seuil {args.min_pass_hat:.0%}"
+    if pass_hat_k < args.min_pass_hat:
+        print(f"RÉGRESSION : {verdict}", file=sys.stderr)
+        return 1
+    print(f"Non-régression OK : {verdict}", file=sys.stderr)
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

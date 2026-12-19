@@ -1,5 +1,17 @@
+from collections.abc import Sequence
+
+import pytest
+
+from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolSpec
 from ai_toolkit.harness.chat import build_registry
-from ai_toolkit.harness.evaluate import DATA, load_cases
+from ai_toolkit.harness.evaluate import DATA, load_cases, main
+
+
+class NoToolLLM:
+    """Répond toujours sans outil : réussit les questions « aucun outil », rate les autres."""
+
+    def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+        return LLMReply(AgentMessage("assistant", "Je ne peux pas faire cela."), 10, 5)
 
 
 def test_routing_cases_are_valid() -> None:
@@ -10,3 +22,21 @@ def test_routing_cases_are_valid() -> None:
     assert all(set(c.expected_tools) <= tools for c in cases)
     assert any(not c.expected_tools for c in cases)  # des questions sans outil
     assert (DATA / "docs" / "bc7.txt").is_file()
+
+
+def test_regression_below_threshold_returns_1(capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["--min-pass-hat", "0.9"], llm=NoToolLLM())
+
+    assert code == 1
+    assert "RÉGRESSION : pass^1 =" in capsys.readouterr().err
+
+
+def test_no_threshold_or_threshold_met_returns_0(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main([], llm=NoToolLLM()) == 0
+    assert main(["--min-pass-hat", "0"], llm=NoToolLLM()) == 0
+    assert "Non-régression OK" in capsys.readouterr().err
+
+
+def test_threshold_must_be_a_ratio() -> None:
+    with pytest.raises(SystemExit):
+        main(["--min-pass-hat", "90"], llm=NoToolLLM())
