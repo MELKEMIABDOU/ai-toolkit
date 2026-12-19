@@ -26,3 +26,6 @@ data/private/
 
 # Journaux d'exécution de l'agent (peuvent contenir des données)
 logs/
+
+# Sorties de la non-régression (écrasées à chaque lancement)
+eval/reports/regression.*
