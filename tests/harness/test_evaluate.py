@@ -40,3 +40,11 @@ def test_no_threshold_or_threshold_met_returns_0(capsys: pytest.CaptureFixture[s
 def test_threshold_must_be_a_ratio() -> None:
     with pytest.raises(SystemExit):
         main(["--min-pass-hat", "90"], llm=NoToolLLM())
+
+
+def test_web_cases_are_valid() -> None:
+    cases = load_cases(DATA / "routing_web.json")
+
+    assert {c.id for c in cases}.isdisjoint({c.id for c in load_cases()})
+    assert any(c.expected_tools == ["fetch"] for c in cases)
+    assert any(not c.expected_tools for c in cases)  # un piège : ne pas appeler fetch pour rien

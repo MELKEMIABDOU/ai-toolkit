@@ -5,12 +5,16 @@ Lancer : `uv run python -m ai_toolkit.harness.evaluate --model qwen3:4b --runs 1
 
 Non-régression : `--runs 3 --min-pass-hat 0.9` renvoie le code 1 si moins de 90 % des questions
 réussissent à chaque exécution (`pass^k`).
+
+Avec des serveurs MCP : `--mcp-config mcp.json --extra-cases <fichier>` ajoute leurs outils et les
+questions qui les concernent.
 """
 
 import argparse
 import json
 import sys
 from collections.abc import Sequence
+from contextlib import ExitStack
 from pathlib import Path
 
 from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
@@ -18,12 +22,14 @@ from ai_toolkit.core.ports.agent import ToolCallingLLM
 from ai_toolkit.eval.routing import RoutingCase, markdown_report, pass_rates, run_routing
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.loop import PROMPT_VERSION, run_agent
+from ai_toolkit.harness.mcp import open_mcp_tools
+from ai_toolkit.harness.tools import Tool
 
 DATA = Path(__file__).parent / "eval_data"
 
 
-def load_cases() -> list[RoutingCase]:
-    text = (DATA / "routing.json").read_text(encoding="utf-8")
+def load_cases(path: Path = DATA / "routing.json") -> list[RoutingCase]:
+    text = path.read_text(encoding="utf-8")
     return [RoutingCase.model_validate(case) for case in json.loads(text)]
 
 
@@ -42,8 +48,15 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     parser.add_argument(
         "--min-pass-hat", type=ratio, help="seuil de non-régression sur pass^k (ex. 0.9)"
     )
+    parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
+    parser.add_argument("--extra-cases", type=Path, help="questions en plus (fichier JSON)")
     args = parser.parse_args(argv)
+    with ExitStack() as stack:
+        extra = open_mcp_tools(stack, args.mcp_config) if args.mcp_config else []
+        return evaluate(args, llm, extra)
 
+
+def evaluate(args: argparse.Namespace, llm: ToolCallingLLM | None, extra: Sequence[Tool]) -> int:
     base = LLMSettings()
     settings = base.model_copy(
         update={
@@ -52,8 +65,8 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
         }
     )
     agent_llm = llm or build_agent_llm(settings)
-    registry = build_registry(DATA / "docs")
-    cases = load_cases()
+    registry = build_registry(DATA / "docs", extra)
+    cases = load_cases() + (load_cases(args.extra_cases) if args.extra_cases else [])
     print(f"{len(cases)} questions x {args.runs} exécution(s)", file=sys.stderr)
 
     results = run_routing(

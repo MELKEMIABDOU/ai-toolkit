@@ -1,0 +1,20 @@
+[
+  {
+    "id": "web-01",
+    "prompt": "Que dit la page https://example.com ? Réponds en une phrase.",
+    "expected_tools": ["fetch"],
+    "answer_any": ["exemple", "example", "documentation"]
+  },
+  {
+    "id": "web-02",
+    "prompt": "Lis https://example.com et dis-moi si ce domaine peut servir dans une documentation.",
+    "expected_tools": ["fetch"],
+    "answer_any": ["oui", "peut"]
+  },
+  {
+    "id": "web-03",
+    "prompt": "Qu'est-ce qu'une URL ? Réponds en une phrase.",
+    "expected_tools": [],
+    "answer_any": ["adresse"]
+  }
+]

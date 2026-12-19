@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 from collections.abc import Sequence
+from contextlib import ExitStack
 from pathlib import Path
 
 from ai_toolkit.core.llm.config import build_agent_llm
@@ -12,17 +13,18 @@ from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
 from ai_toolkit.harness.builtin import calculator, make_read_file
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.loop import AgentResult, run_agent
+from ai_toolkit.harness.mcp import open_mcp_tools
 from ai_toolkit.harness.tools import Tool, ToolRegistry
 
 EXIT_WORDS = {"", "exit", "quit", "q"}
 
 
-def build_registry(root: Path | None) -> ToolRegistry:
+def build_registry(root: Path | None, extra: Sequence[Tool] = ()) -> ToolRegistry:
     """Moindre privilège : `read_file` n'existe que si l'on donne un dossier."""
     tools: list[Tool] = [calculator]
     if root is not None:
         tools.append(make_read_file(root))
-    return ToolRegistry(tools)
+    return ToolRegistry([*tools, *extra])
 
 
 def trace_lines(messages: Sequence[AgentMessage]) -> list[str]:
@@ -62,10 +64,19 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     parser.add_argument("--root", type=Path, help="dossier lisible par read_file (sinon : aucun)")
     parser.add_argument("--journal", type=Path, default=Path("logs/agent.jsonl"))
     parser.add_argument("--prompt", help="poser une seule question, puis quitter")
+    parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
     args = parser.parse_args(argv)
 
-    llm = llm or build_agent_llm()
-    registry = build_registry(args.root)
+    with ExitStack() as stack:
+        try:
+            extra = open_mcp_tools(stack, args.mcp_config) if args.mcp_config else []
+        except RuntimeError as exc:
+            print(f"Erreur : {exc}")
+            return
+        run_chat(llm or build_agent_llm(), build_registry(args.root, extra), args)
+
+
+def run_chat(llm: ToolCallingLLM, registry: ToolRegistry, args: argparse.Namespace) -> None:
     journal = JsonlJournal(args.journal)
     print(f"Outils : {', '.join(s.name for s in registry.specs())}")
 
