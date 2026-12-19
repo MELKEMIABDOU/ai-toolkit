@@ -38,3 +38,14 @@ Rapports : `eval/reports/a6-*.md`.
   avec 3 exécutions et plus de cas quand la machine le permet.
 - À réévaluer : à chaque nouveau modèle, nouvelle version d'Ollama, nouveau prompt système, ou
   changement de matériel.
+
+## Amendement (2026-12-18) : mesure de fiabilité
+
+`qwen3:4b` avec réflexion, 3 exécutions par question : **42/42**, `pass^3` = 100 % (les 14
+questions réussies 3 fois sur 3). Latence médiane 12,5 s, p95 46,3 s ; tokens générés (médiane)
+840. Rapport : `eval/reports/a6-qwen3-4b-x3.md`. La décision est confirmée.
+
+- 0 échec sur 42 : le taux d'échec réel est probablement inférieur à environ 7 % (règle de 3),
+  pas nul.
+- Le jeu de 14 questions est saturé : il détecte les régressions, plus les progrès. Ajouter des
+  cas plus difficiles (ambigus, à plusieurs étapes, outils proches) avec les nouveaux outils.
