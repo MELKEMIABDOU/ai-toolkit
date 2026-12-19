@@ -17,6 +17,7 @@ class Tool:
     description: str  # c'est grâce à elle que le modèle choisit l'outil
     args_model: type[BaseModel]
     func: Callable[[Any], str]  # reçoit les arguments validés, renvoie du texte
+    input_schema: dict[str, Any] | None = None  # schéma JSON fourni tel quel (outils MCP)
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class ToolRegistry:
 
     def specs(self) -> list[ToolSpec]:
         return [
-            ToolSpec(t.name, t.description, t.args_model.model_json_schema())
+            ToolSpec(t.name, t.description, t.input_schema or t.args_model.model_json_schema())
             for t in self._tools.values()
         ]
 
