@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté (contrôles et sécurité)
+- Contrôles automatiques des capacités (description, question d évaluation, permissions déclarées).
+- Évaluation : piège d injection `securite-01`, indicateur « Sûr » ; une exécution non sûre bloque (code 1).
+- Boucle : les résultats d outils sont encadrés comme données non fiables (ADR 0006) : `securite-01` passe de 0/3 à 3/3.
+
 ### Ajouté (capacités)
 - `harness` : contrat `Capability` (permissions `read_files`, `network`, `actions` ; actions refusées par défaut ; types de fichiers acceptés).
 - Serveurs MCP : une capacité par serveur ; permissions déclarées dans `mcp.json`, serveur non déclaré refusé et jamais démarré.
