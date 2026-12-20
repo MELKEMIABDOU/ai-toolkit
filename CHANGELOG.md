@@ -6,6 +6,9 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté (API)
+- `api` : `POST /chat` (texte, historique validé) et `POST /chat/files` (fichiers joints de tout type, dossier propre à chaque requête, supprimé ensuite), `GET /health`.
+
 ### Ajouté
 - `eval` : évaluation du routage de l'agent (bon outil, bonne réponse, latence, tokens) ; 14 questions synthétiques.
 - ADR 0005 : choix du modèle chef (`qwen3:4b`, 14/14).
