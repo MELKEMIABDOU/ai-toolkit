@@ -57,33 +57,32 @@ Pour chaque étape :
 
 ### Priorités (mises à jour le 2026-12-20)
 
-**But** : un agent autonome qui comprend la demande de l'utilisateur, choisit et lance les bons
-outils, skills et systèmes (RAG, OCR, recherche web…), récupère leurs résultats et s'en sert pour
-répondre ; de façon sûre, fiable et simple à utiliser. Pour l'agent, **tout est un outil** : un
-système (pipeline RAG, OCR, transcription) est emballé derrière un outil du registre.
+**But** : un agent autonome qui comprend la demande de l'utilisateur, choisit et lance les bonnes
+capacités (outils, skills, systèmes), récupère leurs résultats et s'en sert pour répondre ; de
+façon sûre, fiable et simple à utiliser. On construit **le mécanisme générique** pour brancher
+n'importe quelle capacité, pas une liste de formats. Voix, OCR, PDF, Excel, Word, RAG ou recherche
+web sont des **exemples** de capacités qu'on branchera dessus.
 
-| Ordre | Étape | Brique | État |
+| Ordre | Étape | Ce que ça apporte | État |
 |---|---|---|---|
-| 0 | Socle agent : boucle, outils, `chat`, évaluation du routage (ADR 0005), client MCP (`fetch`) | maison | ✅ |
-| 1 | **API** `POST /chat`, qui accepte texte, image et audio | FastAPI | à faire |
-| 2 | **Voix** : transcrite à l'entrée, par le code | faster-whisper (MIT, processeur) | à faire |
-| 3 | **Images et PDF** : outil `read_document` (OCR) | Docling (MIT) | à faire |
-| 4 | **RAG** : serveur MCP `search_docs` (l'agent cherche, reformule, cite) | à choisir sur mesure | à faire |
-| 5 | **Recherche web** : outil `web_search`, avec les critères d'acceptation ci-dessous | SearXNG | à faire |
-| 6 | **Skills** : procédures `SKILL.md` chargées à la demande | maison | à faire |
+| 0 | Socle agent : boucle, outils, `chat`, évaluation du routage (ADR 0005), client MCP | | ✅ |
+| 1 | **API générique** : texte, puis fichiers joints de n'importe quel type | une seule entrée, quel que soit le format | en cours |
+| 2 | **Contrat standard d'une capacité**, de 3 façons : outil Python, serveur MCP, skill `SKILL.md` ; chaque capacité déclare ce qu'elle accepte et ses permissions | ajouter une capacité sans toucher à la boucle | à faire |
+| 3 | **Contrôles automatiques** de toute capacité : sécurité, fiabilité, documentation | une capacité n'est acceptée que si elle les passe | à faire |
+| 4 | **Choix parmi beaucoup de capacités** : ne montrer au modèle que celles qui servent (chargement à la demande) | l'agent reste fiable quand le catalogue grandit | à faire |
+| 5 | **Une ou deux capacités d'exemple**, choisies le moment venu | la preuve que le contrat marche | à faire |
 | ensuite | Docker, clé d'API, latence et coût par requête, Langfuse, CI/CD | | selon les besoins |
 
-**Chaque étape passe 3 contrôles avant d'être finie** :
-1. **Sécurité** : un résultat d'outil est une donnée, jamais une instruction ; moindre privilège ;
-   aucune action irréversible sans validation humaine.
-2. **Fiabilité** : des questions ajoutées à l'évaluation (bon outil, bonne réponse, pass^3) et la
-   non-régression à 90 %.
-3. **Simplicité** : une seule entrée pour l'utilisateur (l'API), quel que soit le format.
+**Les contrôles de l'étape 3** :
+1. **Sécurité** : un résultat de capacité est une donnée, jamais une instruction ; moindre
+   privilège ; aucune action irréversible sans validation humaine.
+2. **Fiabilité** : des questions d'évaluation propres à la capacité (bon choix, bonne réponse,
+   pass^3) et la non-régression à 90 %.
+3. **Documentation** : ce que fait la capacité, ce qu'elle accepte, ses limites.
 
 Règles : une brique à la fois ; tests avec un faux LLM pendant le développement ; une seule
 question avec le vrai modèle pour vérifier ; pas de perfectionnement avant l'étape suivante.
-Contrainte : 8 Go de VRAM, donc Whisper et Docling sur le processeur, pas de modèle vision en plus
-pour l'instant.
+Contrainte : 8 Go de VRAM, donc les capacités lourdes tournent sur le processeur ou à part.
 
 ### Idées retenues (backlog, mis à jour le 2026-12-18)
 
