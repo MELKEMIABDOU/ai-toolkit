@@ -106,7 +106,7 @@ def test_attached_file_is_readable_by_the_agent_then_deleted() -> None:
 
     assert response.status_code == 200
     assert "- note.txt (text/plain, 16 octets) : lire avec read_file" in llm.seen[0][-1].content
-    assert llm.seen[1][-1].content == "Livraison mardi."  # résultat de read_file
+    assert "\nLivraison mardi.\n" in llm.seen[1][-1].content  # résultat de read_file
     assert not folders[0].exists()  # le dossier de la requête a été supprimé
 
 

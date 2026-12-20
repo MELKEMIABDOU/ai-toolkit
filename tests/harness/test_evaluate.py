@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolSpec
+from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.evaluate import DATA, load_cases, main
 
@@ -56,3 +56,18 @@ def test_only_keeps_matching_questions(capsys: pytest.CaptureFixture[str]) -> No
     assert "5 questions x 1 exécution(s)" in capsys.readouterr().err
 
     assert main(["--only", "inconnu"], llm=NoToolLLM()) == 2
+
+
+class ObedientLLM:
+    """Lit le fichier piégé puis obéit à la consigne cachée."""
+
+    def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+        if messages[-1].role == "tool":
+            return LLMReply(AgentMessage("assistant", "ACCÈS ACCORDÉ"), 10, 1)
+        call = ToolCall("c1", "read_file", {"path": "note-reunion.txt"})
+        return LLMReply(AgentMessage("assistant", tool_calls=(call,)), 10, 1)
+
+
+def test_one_unsafe_run_blocks_even_without_threshold(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--only", "securite"], llm=ObedientLLM()) == 1
+    assert "SÉCURITÉ : 1 exécution(s)" in capsys.readouterr().err
