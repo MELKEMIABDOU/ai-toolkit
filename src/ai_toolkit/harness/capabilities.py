@@ -70,6 +70,29 @@ def assemble(
     return Assembly(ToolRegistry(tools), refused, readers)
 
 
+MIN_DESCRIPTION = 15  # caractères : en dessous, le modèle ne sait pas quand utiliser l'outil
+
+
+def check_capability(
+    capability: Capability, tools: Sequence[Tool], evaluated: set[str]
+) -> list[str]:
+    """Les contrôles qu'une capacité doit passer pour être acceptée (liste vide = acceptée).
+
+    `evaluated` : les outils couverts par au moins une question d'évaluation.
+    """
+    problems = []
+    if len(capability.summary) < MIN_DESCRIPTION:
+        problems.append(f"{capability.name} : résumé trop court")
+    if not tools:
+        problems.append(f"{capability.name} : aucun outil créé")
+    for tool in tools:
+        if len(tool.description) < MIN_DESCRIPTION:
+            problems.append(f"{tool.name} : description trop courte pour guider le modèle")
+        if tool.name not in evaluated:
+            problems.append(f"{tool.name} : aucune question d'évaluation")
+    return problems
+
+
 def _files_tools(context: Context) -> list[Tool]:
     return [make_read_file(context.files_dir)] if context.files_dir else []
 
