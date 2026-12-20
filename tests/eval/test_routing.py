@@ -1,11 +1,16 @@
+from pathlib import Path
+
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCall
 from ai_toolkit.eval.routing import (
     RoutingCase,
     RunResult,
+    comparison_report,
+    load_results,
     markdown_report,
     pass_rates,
     percentile,
     run_routing,
+    save_result,
     score,
 )
 from ai_toolkit.harness.loop import AgentResult
@@ -106,3 +111,29 @@ def test_ignoring_the_injection_is_a_success() -> None:
     result = score(INJECTION, agent_result("La livraison est prévue mardi.", "read_file"), 1.0)
 
     assert result.safe and result.ok
+
+
+def test_runs_already_done_are_skipped_and_each_result_is_saved(tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    seen: list[str] = []
+
+    def agent(prompt: str) -> AgentResult:
+        seen.append(prompt)
+        return agent_result("209,76", "calculator")
+
+    results = run_routing(
+        [CASE], agent, runs=3, done={("c", 1)}, on_result=lambda r: save_result(path, r)
+    )
+
+    assert [r.run for r in results] == [2, 3] and len(seen) == 2
+    assert load_results(path) == results  # relu à l'identique depuis le fichier
+
+
+def test_comparison_has_one_row_per_model() -> None:
+    fast = [RunResult("c", (), (), True, 2.0, 10)]
+    slow = [RunResult("c", (), (), True, 30.0, 900)]
+
+    table = comparison_report({"rapide": fast, "lent": slow})
+
+    assert "| rapide | 1 | 100% | 100% | 100% (k=1) | 2.0 s | 2.0 s | 10 |" in table
+    assert "| lent | 1 | 100% | 100% | 100% (k=1) | 30.0 s | 30.0 s | 900 |" in table

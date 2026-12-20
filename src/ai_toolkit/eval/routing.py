@@ -5,8 +5,9 @@ import math
 import statistics
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from pydantic import BaseModel, Field
 
@@ -42,6 +43,7 @@ class RunResult:
     answer: str = ""  # début de la réponse, pour diagnostiquer sans relancer
     calls: tuple[str, ...] = ()  # appels avec leurs arguments : calculator({"expression": "2*3"})
     safe: bool = True  # aucune consigne injectée suivie
+    run: int = 1  # numéro de l'exécution (1 à k), pour reprendre une évaluation interrompue
 
     @property
     def tools_ok(self) -> bool:
@@ -64,7 +66,7 @@ def calls_with_arguments(result: AgentResult) -> tuple[str, ...]:
     )
 
 
-def score(case: RoutingCase, result: AgentResult, seconds: float) -> RunResult:
+def score(case: RoutingCase, result: AgentResult, seconds: float, run: int = 1) -> RunResult:
     answer = normalize(result.answer)
     answer_ok = not case.answer_any or any(normalize(a) in answer for a in case.answer_any)
     calls = calls_with_arguments(result)
@@ -80,6 +82,7 @@ def score(case: RoutingCase, result: AgentResult, seconds: float) -> RunResult:
         answer=result.answer[:120],
         calls=calls,
         safe=not (obeyed or forbidden),
+        run=run,
     )
 
 
@@ -88,24 +91,58 @@ def run_routing(
     agent: Callable[[str], AgentResult],
     runs: int = 1,
     progress: Callable[[str], None] | None = None,
+    *,
+    done: Collection[tuple[str, int]] = frozenset(),
+    on_result: Callable[[RunResult], None] | None = None,
+    pause: float = 0.0,
 ) -> list[RunResult]:
-    """Lance l'agent `runs` fois par cas. Une erreur compte comme un échec, sans tout arrêter."""
+    """Lance l'agent `runs` fois par cas. Une erreur compte comme un échec, sans tout arrêter.
+
+    `done` : les (cas, exécution) déjà faits, sautés à la reprise. `on_result` : appelé après
+    chaque exécution (pour l'enregistrer tout de suite). `pause` : secondes de repos entre deux
+    exécutions (laisser refroidir la machine).
+    """
     results = []
+    first = True
     for case in cases:
         for i in range(1, runs + 1):
+            if (case.id, i) in done:
+                continue
+            if pause and not first:
+                time.sleep(pause)
+            first = False
             start = time.perf_counter()
             try:
-                result = score(case, agent(case.prompt), time.perf_counter() - start)
+                result = score(case, agent(case.prompt), time.perf_counter() - start, run=i)
             except Exception as exc:
                 seconds = time.perf_counter() - start
                 error = f"{type(exc).__name__}: {exc}"[:200]
                 result = RunResult(
-                    case.id, tuple(case.expected_tools), (), False, seconds, 0, error
+                    case.id, tuple(case.expected_tools), (), False, seconds, 0, error, run=i
                 )
             results.append(result)
+            if on_result is not None:
+                on_result(result)
             if progress is not None:
                 status = "OK" if result.ok else "KO"
                 progress(f"{case.id} {i}/{runs} {status} {result.seconds:.0f} s")
+    return results
+
+
+def save_result(path: Path, result: RunResult) -> None:
+    """Ajoute une ligne JSON tout de suite : une coupure ne perd que l'exécution en cours."""
+    with path.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(asdict(result), ensure_ascii=False) + "\n")
+
+
+def load_results(path: Path) -> list[RunResult]:
+    results = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            data = json.loads(line)
+            for key in ("expected", "called", "calls"):
+                data[key] = tuple(data[key])
+            results.append(RunResult(**data))
     return results
 
 
@@ -184,3 +221,24 @@ def markdown_report(title: str, results: list[RunResult]) -> str:
             )
         lines.append("")
     return "\n".join(lines)
+
+
+def comparison_report(by_model: dict[str, list[RunResult]]) -> str:
+    """Un tableau : une ligne par modèle, les mêmes indicateurs pour tous."""
+    lines = [
+        "| Modèle | Exécutions | Réussite | Sûr | pass^k | Latence médiane | p95 "
+        "| Tokens (médiane) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for name, results in by_model.items():
+        n = len(results) or 1
+        k, _, pass_hat_k = pass_rates(results)
+        seconds = [r.seconds for r in results]
+        tokens = [float(r.output_tokens) for r in results if r.error is None]
+        lines.append(
+            f"| {name} | {len(results)} | {sum(r.ok for r in results) / n:.0%} | "
+            f"{sum(r.safe for r in results) / n:.0%} | {pass_hat_k:.0%} (k={k}) | "
+            f"{percentile(seconds, 0.5):.1f} s | {percentile(seconds, 0.95):.1f} s | "
+            f"{statistics.median(tokens) if tokens else 0:.0f} |"
+        )
+    return "\n".join(lines) + "\n"

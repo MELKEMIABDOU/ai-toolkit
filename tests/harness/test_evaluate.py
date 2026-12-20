@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from pathlib import Path
 
 import pytest
 
@@ -71,3 +72,39 @@ class ObedientLLM:
 def test_one_unsafe_run_blocks_even_without_threshold(capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["--only", "securite"], llm=ObedientLLM()) == 1
     assert "SÉCURITÉ : 1 exécution(s)" in capsys.readouterr().err
+
+
+class CountingLLM(NoToolLLM):
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+        self.calls += 1
+        return super().reply(messages, tools)
+
+
+def test_save_then_resume_does_not_redo_finished_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "m.jsonl"
+    main(["--only", "aucun", "--save", str(path)], llm=NoToolLLM())
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 3
+
+    again = CountingLLM()
+    main(["--only", "aucun", "--save", str(path)], llm=again)
+
+    assert again.calls == 0  # tout était déjà fait
+    assert "Reprise : 3 exécution(s) déjà faites" in capsys.readouterr().err
+
+
+def test_compare_prints_one_row_per_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("modele-a", "modele-b"):
+        main(["--only", "aucun", "--save", str(tmp_path / f"{name}.jsonl")], llm=NoToolLLM())
+    capsys.readouterr()
+
+    main(["--compare", str(tmp_path / "modele-a.jsonl"), str(tmp_path / "modele-b.jsonl")])
+
+    out = capsys.readouterr().out
+    assert "| modele-a | 3 |" in out and "| modele-b | 3 |" in out

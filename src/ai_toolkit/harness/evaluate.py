@@ -8,6 +8,10 @@ réussissent à chaque exécution (`pass^k`).
 
 Avec des serveurs MCP : `--mcp-config mcp.json --extra-cases <fichier>` ajoute leurs outils et les
 questions qui les concernent.
+
+Machine fragile : `--save eval/reports/x.jsonl` enregistre chaque exécution tout de suite ; relancer
+la même commande reprend là où elle s'était arrêtée. `--pause 20` laisse refroidir entre deux.
+Comparer : `--compare a.jsonl b.jsonl c.jsonl` affiche un tableau, une ligne par modèle.
 """
 
 import argparse
@@ -19,7 +23,16 @@ from pathlib import Path
 
 from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
 from ai_toolkit.core.ports.agent import ToolCallingLLM
-from ai_toolkit.eval.routing import RoutingCase, markdown_report, pass_rates, run_routing
+from ai_toolkit.eval.routing import (
+    RoutingCase,
+    RunResult,
+    comparison_report,
+    load_results,
+    markdown_report,
+    pass_rates,
+    run_routing,
+    save_result,
+)
 from ai_toolkit.harness.capabilities import Capability
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.loop import PROMPT_VERSION, run_agent
@@ -53,7 +66,13 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     parser.add_argument(
         "--only", help="seulement les questions dont l'id commence ainsi (ex. refus,web)"
     )
+    parser.add_argument("--save", type=Path, help="enregistrer chaque exécution (JSONL), reprise")
+    parser.add_argument("--pause", type=float, default=0.0, help="secondes entre deux exécutions")
+    parser.add_argument("--compare", type=Path, nargs="+", help="comparer des fichiers --save")
     args = parser.parse_args(argv)
+    if args.compare:
+        print(comparison_report({path.stem: load_results(path) for path in args.compare}), end="")
+        return 0
     with ExitStack() as stack:
         extra = mcp_capabilities(stack, args.mcp_config) if args.mcp_config else []
         return evaluate(args, llm, extra)
@@ -80,12 +99,22 @@ def evaluate(
             return 2
     print(f"{len(cases)} questions x {args.runs} exécution(s)", file=sys.stderr)
 
-    results = run_routing(
+    ids = {case.id for case in cases}
+    previous: list[RunResult] = []
+    if args.save and args.save.exists():
+        previous = [r for r in load_results(args.save) if r.case_id in ids and r.run <= args.runs]
+        print(f"Reprise : {len(previous)} exécution(s) déjà faites", file=sys.stderr)
+    save = args.save
+    new = run_routing(
         cases,
         lambda prompt: run_agent(agent_llm, registry, prompt),
         runs=args.runs,
         progress=lambda line: print(line, file=sys.stderr),
+        done={(r.case_id, r.run) for r in previous},
+        on_result=(lambda result: save_result(save, result)) if save else None,
+        pause=args.pause,
     )
+    results = previous + new
     think = "sans" if args.no_think else "avec"
     title = (
         f"Routage : {settings.ollama_agent_model} ({think} réflexion) / {PROMPT_VERSION} / "
