@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté (capacités)
+- `harness` : contrat `Capability` (permissions `read_files`, `network`, `actions` ; actions refusées par défaut ; types de fichiers acceptés).
+- Serveurs MCP : une capacité par serveur ; permissions déclarées dans `mcp.json`, serveur non déclaré refusé et jamais démarré.
+- API : la note des fichiers joints indique l outil qui sait lire chaque type, ou qu aucun ne le peut.
+
 ### Ajouté (API)
 - `api` : `POST /chat` (texte, historique validé) et `POST /chat/files` (fichiers joints de tout type, dossier propre à chaque requête, supprimé ensuite), `GET /health`.
 
