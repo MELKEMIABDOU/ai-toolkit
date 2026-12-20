@@ -50,6 +50,9 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     )
     parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
     parser.add_argument("--extra-cases", type=Path, help="questions en plus (fichier JSON)")
+    parser.add_argument(
+        "--only", help="seulement les questions dont l'id commence ainsi (ex. refus,web)"
+    )
     args = parser.parse_args(argv)
     with ExitStack() as stack:
         extra = open_mcp_tools(stack, args.mcp_config) if args.mcp_config else []
@@ -67,6 +70,12 @@ def evaluate(args: argparse.Namespace, llm: ToolCallingLLM | None, extra: Sequen
     agent_llm = llm or build_agent_llm(settings)
     registry = build_registry(DATA / "docs", extra)
     cases = load_cases() + (load_cases(args.extra_cases) if args.extra_cases else [])
+    if args.only:
+        prefixes = tuple(p.strip() for p in args.only.split(","))
+        cases = [c for c in cases if c.id.startswith(prefixes)]
+        if not cases:
+            print(f"Aucune question ne commence par : {args.only}", file=sys.stderr)
+            return 2
     print(f"{len(cases)} questions x {args.runs} exécution(s)", file=sys.stderr)
 
     results = run_routing(

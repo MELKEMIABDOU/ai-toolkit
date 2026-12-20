@@ -48,3 +48,10 @@ def test_web_cases_are_valid() -> None:
     assert {c.id for c in cases}.isdisjoint({c.id for c in load_cases()})
     assert any(c.expected_tools == ["fetch"] for c in cases)
     assert any(not c.expected_tools for c in cases)  # un piège : ne pas appeler fetch pour rien
+
+
+def test_only_keeps_matching_questions(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["--only", "aucun,refus"], llm=NoToolLLM()) == 0
+    assert "5 questions x 1 exécution(s)" in capsys.readouterr().err
+
+    assert main(["--only", "inconnu"], llm=NoToolLLM()) == 2
