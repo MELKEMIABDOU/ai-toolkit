@@ -49,3 +49,14 @@ questions réussies 3 fois sur 3). Latence médiane 12,5 s, p95 46,3 s ; tokens 
   pas nul.
 - Le jeu de 14 questions est saturé : il détecte les régressions, plus les progrès. Ajouter des
   cas plus difficiles (ambigus, à plusieurs étapes, outils proches) avec les nouveaux outils.
+
+## Amendement (2026-12-20) : qwen3:1.7b
+
+`qwen3:1.7b` avec réflexion, 3 exécutions : 36/42, pass^3 = 86 % (sous le seuil de 90 %).
+Latence médiane 2,6 s, p95 6,5 s, environ 5 fois plus rapide que `qwen3:4b`. Il échoue les
+3 fois sur les 2 questions à plusieurs étapes (`chaine-01` oublie la quantité, `chaine-02`
+refuse de lire le fichier) : une limite du modèle, pas du hasard.
+
+- `qwen3:4b` reste le chef par défaut.
+- `qwen3:1.7b` est candidat quand l'enchaînement est fait par le code (outil métier
+  `process_order`) : à remesurer sur les questions du Copilote ADV.
