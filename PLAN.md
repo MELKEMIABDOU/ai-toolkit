@@ -55,22 +55,20 @@ Pour chaque étape :
 
 ---
 
-### Priorités (décidées le 2026-12-18)
+### Priorités (mises à jour le 2026-12-20)
 
-D'abord un **socle agentique minimal et extensible** (phase A), puis la **production** (B, C, D).
+Méthode : un **squelette qui marche** (une version minimale de bout en bout), puis on renforce là
+où les mesures montrent un problème.
 
-| Phase | Contenu | Étapes du plan |
+| Phase | Contenu | État |
 |---|---|---|
-| A1–A2 | harness, adaptateur Ollama avec appel d'outils, commande `chat` | 2 ✅ |
-| A6 | évaluation du routage → choix du modèle chef (ADR 0005) | 8 (partiel) |
-| A3 | client MCP (SDK officiel) | 3 |
-| A4 | skills chargés à la demande (`SKILL.md`) | 5 (partiel) |
-| A5 | serveur MCP RAG : Docling, Qdrant, reranker, recall@5 | 4 |
-| B | industrialiser : FastAPI, Docker, CI/CD, déploiement | 10 |
-| C | observabilité : OpenTelemetry, Langfuse, coûts, latence, qualité | 9, 8 |
-| D | sécurité : permissions, validation humaine, conteneur, authentification | 7 |
+| Socle agent | harness, Ollama avec appel d'outils, `chat`, évaluation du routage (ADR 0005), client MCP (`fetch`) | ✅ |
+| **Squelette** | ① démo Copilote ADV de bout en bout · ② API FastAPI · ③ Docker · ④ latence et tokens par requête · ⑤ clé d'API | en cours |
+| Renforcer | lire les traces, corriger les 3 principales erreurs (`system.v2`…), évaluation complète | après le squelette |
+| Étendre | skills (`SKILL.md`), RAG en serveur MCP, sessions, recherche web, Langfuse, CI/CD avec déploiement | selon les besoins |
 
-Reportés : SearXNG, appel d'outils Gemini, comparaisons RAG poussées. LangGraph : étape 6.
+Règles : tests avec un faux LLM pendant le développement ; une seule question avec le vrai modèle
+pour vérifier ; évaluation complète une fois par phase ; aucune amélioration avant la fin du squelette.
 
 
 ### Idées retenues (backlog, mis à jour le 2026-12-18)
@@ -103,6 +101,14 @@ Reportés : SearXNG, appel d'outils Gemini, comparaisons RAG poussées. LangGrap
 - Traces : Langfuse ou Opik (vérifier les licences : Arize Phoenix est sous Elastic License 2.0).
 - Red teaming : Promptfoo, garak ; Ragas pour le RAG.
 - Avant d'adopter une dépendance : vérifier qu'elle est maintenue, et sa licence.
+
+**Trouvé en lisant les traces (2026-12-19)**
+- `system.v2` : pas de calcul de tête ; ne jamais conseiller de désactiver une protection (l'agent a recopié `--allow-private-ips` d'un message d'erreur) ; citer la source et la date de toute information venue du web (cours de l'euro donné « aujourd'hui » un dimanche).
+- Évaluation : vérifier qu'Ollama répond avant de lancer ; écrire chaque résultat au fur et à mesure ; revoir `refus-01` quand `fetch` est branché (l'agent peut alors répondre).
+
+**Recherche web : critères d'acceptation** (SearXNG auto-hébergé derrière un outil `web_search`, remplaçable par une API comme Brave)
+- Sécurité : le contenu web est une donnée ; aucune action importante sans validation humaine après une lecture du web ; adresses privées bloquées ; aucune donnée client dans les requêtes (SearXNG les transmet aux moteurs) ; domaines autorisés en mode entreprise ; service non exposé, image à version fixée.
+- Fiabilité : chercher puis lire (pas d'URL devinée) ; sources officielles, 2 sources pour un chiffre important ; source et date citées ; délai, nouvel essai, et « non trouvé » plutôt qu'inventer ; évaluation sur 15 à 20 questions (bonne source dans les 5 premiers résultats, réponses sans source).
 
 ## Structure cible du dépôt
 

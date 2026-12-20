@@ -10,6 +10,9 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 - `eval` : évaluation du routage de l'agent (bon outil, bonne réponse, latence, tokens) ; 14 questions synthétiques.
 - ADR 0005 : choix du modèle chef (`qwen3:4b`, 14/14).
 - `eval` : `pass@k` et `pass^k`, appels avec arguments et début de la réponse dans le rapport de routage.
+- `harness` : client MCP (SDK officiel 2.3) ; les outils d'un serveur MCP deviennent des outils du registre ; `mcp.json` au format standard (`fetch` 2026.12.11).
+- `chat` et `evaluate` : option `--mcp-config` ; `evaluate` : `--extra-cases` (3 questions web) et `--only`.
+- `eval` : seuil de non-régression `--min-pass-hat` (code de sortie 1 sous le seuil).
 
 ## [0.3.0] - 2026-12-18
 
