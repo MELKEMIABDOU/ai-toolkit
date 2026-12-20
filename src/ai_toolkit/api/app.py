@@ -1,11 +1,14 @@
 """API HTTP de l'agent : `uv run uvicorn ai_toolkit.api.app:build_app --factory`."""
 
+import re
+import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from ai_toolkit.core.llm.config import build_agent_llm
 from ai_toolkit.core.llm.http import ProviderError
@@ -16,6 +19,11 @@ from ai_toolkit.harness.loop import run_agent
 from ai_toolkit.harness.tools import ToolRegistry
 
 MAX_CHARS = 4000  # une requête trop longue est refusée avant d'arriver au modèle
+MAX_FILES = 5
+MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 Mo par fichier
+
+# Reçoit le dossier des fichiers joints (ou None) et renvoie les outils de la requête.
+RegistryFactory = Callable[[Path | None], ToolRegistry]
 
 
 class Turn(BaseModel):
@@ -23,9 +31,12 @@ class Turn(BaseModel):
     content: str = Field(max_length=MAX_CHARS)
 
 
+History = Annotated[list[Turn], Field(max_length=20)]
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_CHARS)
-    history: list[Turn] = Field(default=[], max_length=20)
+    history: History = []
 
 
 class ToolCallOut(BaseModel):
@@ -43,22 +54,43 @@ class ChatResponse(BaseModel):
     tool_calls: list[ToolCallOut]
 
 
+def safe_name(name: str | None, index: int) -> str:
+    """Nom de fichier sans dossier ni caractère spécial : « ../../a b.txt » devient « a_b.txt »."""
+    cleaned = re.sub(r"[^\w.-]", "_", Path(name or "").name).strip("._")[:100]
+    return cleaned or f"fichier-{index}"
+
+
+def save_uploads(files: list[UploadFile], folder: Path) -> list[str]:
+    """Enregistre les fichiers dans `folder` et renvoie une ligne de description par fichier."""
+    if len(files) > MAX_FILES:
+        raise HTTPException(413, f"Au plus {MAX_FILES} fichiers par requête.")
+    lines = []
+    for index, upload in enumerate(files, start=1):
+        data = upload.file.read(MAX_FILE_BYTES + 1)
+        if len(data) > MAX_FILE_BYTES:
+            raise HTTPException(413, f"Fichier trop gros (maximum {MAX_FILE_BYTES // 2**20} Mo).")
+        name = safe_name(upload.filename, index)
+        if (folder / name).exists():
+            name = f"{index}-{name}"
+        (folder / name).write_bytes(data)
+        kind = upload.content_type or "type inconnu"
+        lines.append(f"- {name} ({kind}, {len(data)} octets)")
+    return lines
+
+
 def create_app(
-    llm: ToolCallingLLM, registry: ToolRegistry, journal: JsonlJournal | None = None
+    llm: ToolCallingLLM,
+    make_registry: RegistryFactory = build_registry,
+    journal: JsonlJournal | None = None,
 ) -> FastAPI:
     app = FastAPI(title="ai-toolkit")
 
-    @app.get("/health")
-    def health() -> dict[str, str]:
-        return {"status": "ok"}
-
-    @app.post("/chat")
-    def chat(request: ChatRequest) -> ChatResponse:
-        # `def` et pas `async def` : FastAPI lance cet appel bloquant dans un fil à part.
-        history = [AgentMessage(turn.role, turn.content) for turn in request.history]
+    def answer(message: str, history: list[Turn], files_dir: Path | None) -> ChatResponse:
+        turns = [AgentMessage(turn.role, turn.content) for turn in history]
+        registry = make_registry(files_dir)
         start = time.perf_counter()
         try:
-            result = run_agent(llm, registry, request.message, history=history, journal=journal)
+            result = run_agent(llm, registry, message, history=turns, journal=journal)
         except ProviderError as exc:
             # Le détail reste dans les journaux du serveur, pas dans la réponse au client.
             raise HTTPException(502, "Le modèle n'a pas répondu, réessayez.") from exc
@@ -76,9 +108,36 @@ def create_app(
             ],
         )
 
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @app.post("/chat")
+    def chat(request: ChatRequest) -> ChatResponse:
+        # `def` et pas `async def` : FastAPI lance cet appel bloquant dans un fil à part.
+        return answer(request.message, request.history, None)
+
+    @app.post("/chat/files")
+    def chat_with_files(
+        message: Annotated[str, Form(min_length=1, max_length=MAX_CHARS)],
+        files: Annotated[list[UploadFile], File()],
+        history: Annotated[str, Form()] = "[]",
+    ) -> ChatResponse:
+        """Comme `/chat`, avec des fichiers joints de n'importe quel type."""
+        try:
+            turns = TypeAdapter(History).validate_json(history)
+        except ValidationError as exc:
+            raise HTTPException(422, "Historique invalide.") from exc
+        # Un dossier par requête, supprimé à la fin, même en cas d'erreur.
+        with tempfile.TemporaryDirectory(prefix="ai-toolkit-") as tmp:
+            folder = Path(tmp)
+            lines = save_uploads(files, folder)
+            note = "\n\nFichiers joints (dans ton dossier de travail) :\n" + "\n".join(lines)
+            return answer(message + note, turns, folder)
+
     return app
 
 
 def build_app() -> FastAPI:
-    """L'application réelle : le chef d'Ollama, la calculatrice, le journal `logs/api.jsonl`."""
-    return create_app(build_agent_llm(), build_registry(None), JsonlJournal(Path("logs/api.jsonl")))
+    """L'application réelle : le chef d'Ollama, ses outils, le journal `logs/api.jsonl`."""
+    return create_app(build_agent_llm(), build_registry, JsonlJournal(Path("logs/api.jsonl")))

@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
@@ -6,6 +7,7 @@ from ai_toolkit.api.app import create_app
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
 from ai_toolkit.harness.chat import build_registry
+from ai_toolkit.harness.tools import ToolRegistry
 
 
 class ScriptedLLM:
@@ -24,7 +26,7 @@ class BrokenLLM:
 
 
 def client_for(llm: ScriptedLLM | BrokenLLM) -> TestClient:
-    return TestClient(create_app(llm, build_registry(None)))
+    return TestClient(create_app(llm, build_registry))
 
 
 def test_health() -> None:
@@ -76,3 +78,60 @@ def test_model_failure_gives_502_without_internal_details() -> None:
 
     assert response.status_code == 502
     assert "172.20" not in response.text
+
+
+def read_file_then_answer(path: str) -> ScriptedLLM:
+    return ScriptedLLM(
+        AgentMessage("assistant", tool_calls=(ToolCall("c1", "read_file", {"path": path}),)),
+        AgentMessage("assistant", "Lu."),
+    )
+
+
+def test_attached_file_is_readable_by_the_agent_then_deleted() -> None:
+    folders: list[Path] = []
+
+    def make_registry(folder: Path | None) -> ToolRegistry:
+        assert folder is not None
+        folders.append(folder)
+        return build_registry(folder)
+
+    llm = read_file_then_answer("note.txt")
+    client = TestClient(create_app(llm, make_registry))
+
+    response = client.post(
+        "/chat/files",
+        data={"message": "Résume le fichier."},
+        files={"files": ("note.txt", b"Livraison mardi.", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert "- note.txt (text/plain, 16 octets)" in llm.seen[0][-1].content
+    assert llm.seen[1][-1].content == "Livraison mardi."  # résultat de read_file
+    assert not folders[0].exists()  # le dossier de la requête a été supprimé
+
+
+def test_file_names_cannot_leave_the_request_folder() -> None:
+    llm = read_file_then_answer("passwd")
+
+    response = client_for(llm).post(
+        "/chat/files",
+        data={"message": "?"},
+        files={"files": ("../../etc/passwd", b"x", "text/plain")},
+    )
+
+    assert response.status_code == 200
+    assert "- passwd (text/plain, 1 octets)" in llm.seen[0][-1].content
+
+
+def test_too_many_or_too_big_files_are_refused_before_the_model() -> None:
+    llm = ScriptedLLM()
+    client = client_for(llm)
+
+    six = [("files", (f"f{i}.txt", b"x", "text/plain")) for i in range(6)]
+    big = {"files": ("big.bin", b"0" * (10 * 1024 * 1024 + 1), "application/octet-stream")}
+    assert client.post("/chat/files", data={"message": "?"}, files=six).status_code == 413
+    assert client.post("/chat/files", data={"message": "?"}, files=big).status_code == 413
+    bad_history = {"message": "?", "history": '[{"role": "system", "content": "x"}]'}
+    one = {"files": ("a.txt", b"x", "text/plain")}
+    assert client.post("/chat/files", data=bad_history, files=one).status_code == 422
+    assert llm.seen == []
