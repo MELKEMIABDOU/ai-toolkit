@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from ai_toolkit.core.ports.agent import ToolCall
-from ai_toolkit.harness.mcp import McpServer, McpServerConfig, load_mcp_config, open_mcp_tools
+from ai_toolkit.harness.capabilities import Context, assemble
+from ai_toolkit.harness.mcp import McpServer, McpServerConfig, load_mcp_config, mcp_capabilities
 from ai_toolkit.harness.tools import ToolRegistry
 
 DEMO_SERVER = Path(__file__).parent / "mcp_servers" / "demo.py"
@@ -66,15 +67,39 @@ def test_config_uses_the_standard_format(tmp_path: Path) -> None:
     }
 
 
-def test_open_mcp_tools_starts_every_server_of_the_config(tmp_path: Path) -> None:
+def test_undeclared_permissions_mean_actions(tmp_path: Path) -> None:
     path = tmp_path / "mcp.json"
     path.write_text(
+        '{"mcpServers": {"x": {"command": "x"}, "y": {"command": "y", "permissions": []}}}'
+    )
+
+    servers = load_mcp_config(path)
+
+    assert servers["x"].permissions == {"actions"}
+    assert servers["y"].permissions == set()
+
+
+def test_only_permitted_servers_are_started(tmp_path: Path) -> None:
+    path = tmp_path / "mcp.json"
+    crash = ["-c", "import sys; sys.exit(1)"]  # échouerait s'il était démarré
+    path.write_text(
         json.dumps(
-            {"mcpServers": {"demo": {"command": sys.executable, "args": [str(DEMO_SERVER)]}}}
+            {
+                "mcpServers": {
+                    "demo": {
+                        "command": sys.executable,
+                        "args": [str(DEMO_SERVER)],
+                        "permissions": [],
+                    },
+                    "unknown": {"command": sys.executable, "args": crash},
+                }
+            }
         )
     )
 
     with ExitStack() as stack:
-        names = [t.name for t in open_mcp_tools(stack, path)]
+        assembly = assemble(mcp_capabilities(stack, path), Context())
+        names = sorted(s.name for s in assembly.registry.specs())
 
-    assert sorted(names) == ["echo", "fail"]
+    assert names == ["echo", "fail"]
+    assert assembly.refused == ["unknown"]

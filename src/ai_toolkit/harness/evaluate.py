@@ -20,10 +20,10 @@ from pathlib import Path
 from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
 from ai_toolkit.core.ports.agent import ToolCallingLLM
 from ai_toolkit.eval.routing import RoutingCase, markdown_report, pass_rates, run_routing
+from ai_toolkit.harness.capabilities import Capability
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.loop import PROMPT_VERSION, run_agent
-from ai_toolkit.harness.mcp import open_mcp_tools
-from ai_toolkit.harness.tools import Tool
+from ai_toolkit.harness.mcp import mcp_capabilities
 
 DATA = Path(__file__).parent / "eval_data"
 
@@ -55,11 +55,13 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     )
     args = parser.parse_args(argv)
     with ExitStack() as stack:
-        extra = open_mcp_tools(stack, args.mcp_config) if args.mcp_config else []
+        extra = mcp_capabilities(stack, args.mcp_config) if args.mcp_config else []
         return evaluate(args, llm, extra)
 
 
-def evaluate(args: argparse.Namespace, llm: ToolCallingLLM | None, extra: Sequence[Tool]) -> int:
+def evaluate(
+    args: argparse.Namespace, llm: ToolCallingLLM | None, extra: Sequence[Capability]
+) -> int:
     base = LLMSettings()
     settings = base.model_copy(
         update={

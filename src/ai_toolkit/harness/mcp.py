@@ -8,7 +8,7 @@ import asyncio
 import contextlib
 import json
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from contextlib import ExitStack
 from pathlib import Path
@@ -19,6 +19,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 from pydantic import BaseModel, ConfigDict, Field
 
+from ai_toolkit.harness.capabilities import Capability, Context, Permission
 from ai_toolkit.harness.tools import Tool
 
 
@@ -28,6 +29,9 @@ class McpServerConfig(BaseModel):
     command: str
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
+    # Champ propre à ai-toolkit. Un serveur qui ne déclare rien est supposé pouvoir agir
+    # (envoyer, modifier, supprimer) : il est donc refusé tant qu'on ne l'a pas déclaré.
+    permissions: frozenset[Permission] = frozenset({"actions"})
 
 
 class McpConfig(BaseModel):
@@ -150,9 +154,34 @@ class McpServer:
         return Tool(prefix + name, description, AnyArgs, run, input_schema=schema)
 
 
-def open_mcp_tools(stack: ExitStack, config_path: Path) -> list[Tool]:
-    """Démarre chaque serveur de `mcp.json` ; ils s'arrêtent à la sortie du `ExitStack`."""
-    tools: list[Tool] = []
-    for name, config in load_mcp_config(config_path).items():
-        tools += stack.enter_context(McpServer(name, config)).tools()
-    return tools
+def mcp_capabilities(stack: ExitStack, config_path: Path) -> list[Capability]:
+    """Une capacité par serveur de `mcp.json`.
+
+    Un serveur n'est démarré que si sa capacité est assemblée, donc seulement si ses permissions
+    sont autorisées ; il s'arrête à la sortie du `ExitStack`.
+    """
+    return [
+        Capability(
+            name,
+            f"Outils du serveur MCP « {name} ».",
+            _start_once(stack, name, config),
+            permissions=config.permissions,
+        )
+        for name, config in load_mcp_config(config_path).items()
+    ]
+
+
+def _start_once(
+    stack: ExitStack, name: str, config: McpServerConfig
+) -> Callable[[Context], list[Tool]]:
+    tools: list[Tool] | None = None
+    lock = threading.Lock()  # deux requêtes simultanées ne lancent qu'un seul serveur
+
+    def make_tools(_: Context) -> list[Tool]:
+        nonlocal tools
+        with lock:
+            if tools is None:
+                tools = stack.enter_context(McpServer(name, config)).tools()
+            return tools
+
+    return make_tools

@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import logging
 import time
 from collections.abc import Sequence
 from contextlib import ExitStack
@@ -10,21 +11,26 @@ from pathlib import Path
 from ai_toolkit.core.llm.config import build_agent_llm
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
-from ai_toolkit.harness.builtin import calculator, make_read_file
+from ai_toolkit.harness.capabilities import BUILTIN, Capability, Context, assemble
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.loop import AgentResult, run_agent
-from ai_toolkit.harness.mcp import open_mcp_tools
-from ai_toolkit.harness.tools import Tool, ToolRegistry
+from ai_toolkit.harness.mcp import mcp_capabilities
+from ai_toolkit.harness.tools import ToolRegistry
 
 EXIT_WORDS = {"", "exit", "quit", "q"}
+logger = logging.getLogger(__name__)
 
 
-def build_registry(root: Path | None, extra: Sequence[Tool] = ()) -> ToolRegistry:
-    """Moindre privilège : `read_file` n'existe que si l'on donne un dossier."""
-    tools: list[Tool] = [calculator]
-    if root is not None:
-        tools.append(make_read_file(root))
-    return ToolRegistry([*tools, *extra])
+def build_registry(root: Path | None, extra: Sequence[Capability] = ()) -> ToolRegistry:
+    """Les capacités intégrées et `extra`, assemblées pour le dossier `root`.
+
+    Moindre privilège : `read_file` n'existe que si l'on donne un dossier, et une capacité dont
+    les permissions ne sont pas autorisées est écartée.
+    """
+    assembly = assemble([*BUILTIN, *extra], Context(files_dir=root))
+    for name in assembly.refused:
+        logger.warning("Capacité refusée (permission non autorisée) : %s", name)
+    return assembly.registry
 
 
 def trace_lines(messages: Sequence[AgentMessage]) -> list[str]:
@@ -68,12 +74,13 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     args = parser.parse_args(argv)
 
     with ExitStack() as stack:
+        extra = mcp_capabilities(stack, args.mcp_config) if args.mcp_config else []
         try:
-            extra = open_mcp_tools(stack, args.mcp_config) if args.mcp_config else []
-        except RuntimeError as exc:
+            registry = build_registry(args.root, extra)
+        except RuntimeError as exc:  # un serveur MCP qui ne démarre pas
             print(f"Erreur : {exc}")
             return
-        run_chat(llm or build_agent_llm(), build_registry(args.root, extra), args)
+        run_chat(llm or build_agent_llm(), registry, args)
 
 
 def run_chat(llm: ToolCallingLLM, registry: ToolRegistry, args: argparse.Namespace) -> None:
