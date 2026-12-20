@@ -6,8 +6,8 @@ from fastapi.testclient import TestClient
 from ai_toolkit.api.app import create_app
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
-from ai_toolkit.harness.chat import build_registry
-from ai_toolkit.harness.tools import ToolRegistry
+from ai_toolkit.harness.capabilities import BUILTIN, Capability, Context
+from ai_toolkit.harness.tools import Tool
 
 
 class ScriptedLLM:
@@ -26,7 +26,7 @@ class BrokenLLM:
 
 
 def client_for(llm: ScriptedLLM | BrokenLLM) -> TestClient:
-    return TestClient(create_app(llm, build_registry))
+    return TestClient(create_app(llm))
 
 
 def test_health() -> None:
@@ -90,13 +90,13 @@ def read_file_then_answer(path: str) -> ScriptedLLM:
 def test_attached_file_is_readable_by_the_agent_then_deleted() -> None:
     folders: list[Path] = []
 
-    def make_registry(folder: Path | None) -> ToolRegistry:
-        assert folder is not None
-        folders.append(folder)
-        return build_registry(folder)
+    def spy(context: Context) -> list[Tool]:
+        assert context.files_dir is not None
+        folders.append(context.files_dir)
+        return []
 
     llm = read_file_then_answer("note.txt")
-    client = TestClient(create_app(llm, make_registry))
+    client = TestClient(create_app(llm, [*BUILTIN, Capability("spy", "Espion.", spy)]))
 
     response = client.post(
         "/chat/files",
@@ -105,7 +105,7 @@ def test_attached_file_is_readable_by_the_agent_then_deleted() -> None:
     )
 
     assert response.status_code == 200
-    assert "- note.txt (text/plain, 16 octets)" in llm.seen[0][-1].content
+    assert "- note.txt (text/plain, 16 octets) : lire avec read_file" in llm.seen[0][-1].content
     assert llm.seen[1][-1].content == "Livraison mardi."  # résultat de read_file
     assert not folders[0].exists()  # le dossier de la requête a été supprimé
 
@@ -135,3 +135,16 @@ def test_too_many_or_too_big_files_are_refused_before_the_model() -> None:
     one = {"files": ("a.txt", b"x", "text/plain")}
     assert client.post("/chat/files", data=bad_history, files=one).status_code == 422
     assert llm.seen == []
+
+
+def test_agent_is_told_when_no_tool_reads_a_file() -> None:
+    llm = ScriptedLLM(AgentMessage("assistant", "Je ne sais pas lire ce PDF."))
+
+    client_for(llm).post(
+        "/chat/files",
+        data={"message": "Résume."},
+        files={"files": ("facture.pdf", b"%PDF-1.7", "application/pdf")},
+    )
+
+    note = llm.seen[0][-1].content
+    assert "- facture.pdf (application/pdf, 8 octets) : aucun outil ne sait lire ce type" in note

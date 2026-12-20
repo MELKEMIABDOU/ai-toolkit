@@ -1,9 +1,10 @@
 """API HTTP de l'agent : `uv run uvicorn ai_toolkit.api.app:build_app --factory`."""
 
+import mimetypes
 import re
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -13,7 +14,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ai_toolkit.core.llm.config import build_agent_llm
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
-from ai_toolkit.harness.chat import build_registry
+from ai_toolkit.harness.capabilities import BUILTIN, Assembly, Capability, Context, assemble
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.loop import run_agent
 from ai_toolkit.harness.tools import ToolRegistry
@@ -21,9 +22,6 @@ from ai_toolkit.harness.tools import ToolRegistry
 MAX_CHARS = 4000  # une requête trop longue est refusée avant d'arriver au modèle
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 Mo par fichier
-
-# Reçoit le dossier des fichiers joints (ou None) et renvoie les outils de la requête.
-RegistryFactory = Callable[[Path | None], ToolRegistry]
 
 
 class Turn(BaseModel):
@@ -60,8 +58,8 @@ def safe_name(name: str | None, index: int) -> str:
     return cleaned or f"fichier-{index}"
 
 
-def save_uploads(files: list[UploadFile], folder: Path) -> list[str]:
-    """Enregistre les fichiers dans `folder` et renvoie une ligne de description par fichier."""
+def save_uploads(files: list[UploadFile], folder: Path, assembly: Assembly) -> list[str]:
+    """Enregistre les fichiers dans `folder` ; une ligne par fichier : type, taille, outil."""
     if len(files) > MAX_FILES:
         raise HTTPException(413, f"Au plus {MAX_FILES} fichiers par requête.")
     lines = []
@@ -73,21 +71,27 @@ def save_uploads(files: list[UploadFile], folder: Path) -> list[str]:
         if (folder / name).exists():
             name = f"{index}-{name}"
         (folder / name).write_bytes(data)
-        kind = upload.content_type or "type inconnu"
-        lines.append(f"- {name} ({kind}, {len(data)} octets)")
+        # Le type annoncé par le client n'est qu'une indication : on préfère celui de l'extension.
+        kind = mimetypes.guess_type(name)[0] or upload.content_type or "application/octet-stream"
+        readers = assembly.tools_for(kind)
+        how = (
+            f"lire avec {', '.join(readers)}"
+            if readers
+            else "aucun outil ne sait lire ce type : dis-le à l'utilisateur"
+        )
+        lines.append(f"- {name} ({kind}, {len(data)} octets) : {how}")
     return lines
 
 
 def create_app(
     llm: ToolCallingLLM,
-    make_registry: RegistryFactory = build_registry,
+    capabilities: Sequence[Capability] = BUILTIN,
     journal: JsonlJournal | None = None,
 ) -> FastAPI:
     app = FastAPI(title="ai-toolkit")
 
-    def answer(message: str, history: list[Turn], files_dir: Path | None) -> ChatResponse:
+    def answer(message: str, history: list[Turn], registry: ToolRegistry) -> ChatResponse:
         turns = [AgentMessage(turn.role, turn.content) for turn in history]
-        registry = make_registry(files_dir)
         start = time.perf_counter()
         try:
             result = run_agent(llm, registry, message, history=turns, journal=journal)
@@ -115,7 +119,7 @@ def create_app(
     @app.post("/chat")
     def chat(request: ChatRequest) -> ChatResponse:
         # `def` et pas `async def` : FastAPI lance cet appel bloquant dans un fil à part.
-        return answer(request.message, request.history, None)
+        return answer(request.message, request.history, assemble(capabilities, Context()).registry)
 
     @app.post("/chat/files")
     def chat_with_files(
@@ -131,13 +135,14 @@ def create_app(
         # Un dossier par requête, supprimé à la fin, même en cas d'erreur.
         with tempfile.TemporaryDirectory(prefix="ai-toolkit-") as tmp:
             folder = Path(tmp)
-            lines = save_uploads(files, folder)
+            assembly = assemble(capabilities, Context(files_dir=folder))
+            lines = save_uploads(files, folder, assembly)
             note = "\n\nFichiers joints (dans ton dossier de travail) :\n" + "\n".join(lines)
-            return answer(message + note, turns, folder)
+            return answer(message + note, turns, assembly.registry)
 
     return app
 
 
 def build_app() -> FastAPI:
-    """L'application réelle : le chef d'Ollama, ses outils, le journal `logs/api.jsonl`."""
-    return create_app(build_agent_llm(), build_registry, JsonlJournal(Path("logs/api.jsonl")))
+    """L'application réelle : le chef d'Ollama, les capacités intégrées, `logs/api.jsonl`."""
+    return create_app(build_agent_llm(), BUILTIN, JsonlJournal(Path("logs/api.jsonl")))

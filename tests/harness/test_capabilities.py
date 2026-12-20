@@ -53,3 +53,11 @@ def test_two_capabilities_cannot_give_the_same_tool() -> None:
 
     with pytest.raises(ValueError, match="double"):
         assemble([*BUILTIN, twin], Context())
+
+
+def test_assembly_says_which_tool_reads_a_file_type(tmp_path: Path) -> None:
+    with_folder = assemble(BUILTIN, Context(files_dir=tmp_path))
+
+    assert with_folder.tools_for("text/plain") == ["read_file"]
+    assert with_folder.tools_for("application/pdf") == []
+    assert assemble(BUILTIN, Context()).tools_for("text/plain") == []  # pas de dossier

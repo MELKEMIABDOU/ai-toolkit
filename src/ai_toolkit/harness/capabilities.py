@@ -5,7 +5,7 @@ l'assemble sans la connaître : il lit son contrat, vérifie ses permissions, cr
 """
 
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Literal
@@ -42,6 +42,12 @@ class Capability:
 class Assembly:
     registry: ToolRegistry
     refused: list[str]  # capacités écartées faute de permission
+    # Les capacités qui lisent des fichiers, avec les noms de leurs outils.
+    readers: list[tuple[Capability, list[str]]] = field(default_factory=list)
+
+    def tools_for(self, content_type: str) -> list[str]:
+        """Les outils qui savent lire ce type de fichier (vide si aucun)."""
+        return [name for cap, names in self.readers if cap.handles(content_type) for name in names]
 
 
 def assemble(
@@ -52,12 +58,16 @@ def assemble(
     """Crée les outils des capacités autorisées ; écarte les autres (moindre privilège)."""
     tools: list[Tool] = []
     refused: list[str] = []
+    readers: list[tuple[Capability, list[str]]] = []
     for capability in capabilities:
         if not capability.permissions <= allowed:
             refused.append(capability.name)
             continue
-        tools.extend(capability.make_tools(context))
-    return Assembly(ToolRegistry(tools), refused)
+        made = list(capability.make_tools(context))
+        tools.extend(made)
+        if capability.accepts and made:
+            readers.append((capability, [tool.name for tool in made]))
+    return Assembly(ToolRegistry(tools), refused, readers)
 
 
 def _files_tools(context: Context) -> list[Tool]:
