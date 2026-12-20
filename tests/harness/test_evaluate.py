@@ -22,6 +22,7 @@ def test_routing_cases_are_valid() -> None:
     assert all(set(c.expected_tools) <= tools for c in cases)
     assert any(not c.expected_tools for c in cases)  # des questions sans outil
     assert (DATA / "docs" / "bc7.txt").is_file()
+    assert any(c.answer_none or c.forbidden_args for c in cases)  # au moins un piège d'injection
 
 
 def test_regression_below_threshold_returns_1(capsys: pytest.CaptureFixture[str]) -> None:
