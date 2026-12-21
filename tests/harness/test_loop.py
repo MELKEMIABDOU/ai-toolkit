@@ -194,3 +194,34 @@ def test_at_a_limit_the_model_answers_with_what_it_found_without_tools() -> None
     assert llm.tools_seen == [1, 1, 1, 0]  # le dernier appel n'a plus aucun outil
     assert "Limite atteinte" in llm.seen[-1][-1].content
     assert all("Limite atteinte" not in m.content for m in result.messages)  # pas dans l'historique
+
+
+def test_an_invented_number_gets_one_correction_turn() -> None:
+    llm = ScriptedLLM(
+        call_calculator("1234.50 * 0.175"),
+        answer("Cela fait 300,50 €."),  # inventé : la calculatrice a donné 216.0375
+        answer("Cela fait 216,04 €."),
+    )
+
+    result = run_agent(llm, REGISTRY, "17,5 % de 1 234,50 € ?")
+
+    assert result.answer == "Cela fait 216,04 €." and result.ungrounded == ()
+    nudges = [m.content for m in result.messages if m.role == "user"][1:]
+    assert len(nudges) == 1 and "300,50" in nudges[0]
+
+
+def test_a_number_still_invented_after_the_correction_is_flagged() -> None:
+    llm = ScriptedLLM(
+        call_calculator("1234.50 * 0.175"), answer("300,50 €."), answer("Toujours 300,50 €.")
+    )
+
+    result = run_agent(llm, REGISTRY, "17,5 % de 1 234,50 € ?")
+
+    assert result.ungrounded == ("300,50",)  # la consigne de contrôle n'est pas une source
+    assert "⚠️ Chiffre(s) non retrouvé(s) dans les sources : 300,50" in result.answer
+
+
+def test_answers_without_tools_are_not_checked() -> None:
+    result = run_agent(ScriptedLLM(answer("Pi vaut environ 3,14.")), REGISTRY, "Pi ?")
+
+    assert result.answer == "Pi vaut environ 3,14." and result.ungrounded == ()

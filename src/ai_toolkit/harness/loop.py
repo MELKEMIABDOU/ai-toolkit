@@ -12,6 +12,7 @@ from typing import Literal
 
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
+from ai_toolkit.harness.grounding import ungrounded
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.tools import ToolOutcome, ToolRegistry
 
@@ -20,10 +21,21 @@ StopReason = Literal["final", "max_steps", "token_budget", "tool_errors"]
 
 
 DATA_START, DATA_END = "<<<DONNEE", "DONNEE>>>"
+GROUNDING_NUDGE = (
+    "Contrôle : ces chiffres de ta réponse n'apparaissent dans aucun résultat d'outil : {missing}. "
+    "Ne donne jamais un chiffre que tu n'as pas lu. Lis la suite de la page (part=2…) ou une autre "
+    "source, ou réponds que tu ne l'as pas trouvé."
+)
+GROUNDING_WARNING = "⚠️ Chiffre(s) non retrouvé(s) dans les sources : {missing}. À vérifier."
+
 FINAL_NUDGE = (
     "Limite atteinte : tu ne peux plus utiliser d'outil. Réponds maintenant à l'utilisateur "
     "avec ce que tu as déjà trouvé, et dis clairement ce qui manque."
 )
+
+
+def _is_grounding_nudge(message: AgentMessage) -> bool:
+    return message.content.startswith(GROUNDING_NUDGE.split(":")[0])
 
 
 def mark_untrusted(name: str | None, content: str) -> str:
@@ -88,6 +100,7 @@ class AgentResult:
     input_tokens: int
     output_tokens: int
     messages: list[AgentMessage]
+    ungrounded: tuple[str, ...] = ()  # chiffres de la réponse absents de toutes les sources
 
 
 def run_agent(
@@ -109,6 +122,7 @@ def run_agent(
     tokens_in = tokens_out = 0
     failed_steps = 0  # tours consécutifs où tous les appels d'outils ont échoué
     uses: Counter[str] = Counter()  # appels par outil pendant cette requête
+    grounding_checked = False  # une seule relance pour un chiffre non ancré
     seen: dict[str, ToolOutcome] = {}  # appels déjà faits (outil + arguments) et leur résultat
 
     def result(answer: str, reason: StopReason, step: int) -> AgentResult:
@@ -205,7 +219,25 @@ def run_agent(
             )
 
         if not reply.message.tool_calls:
-            return result(reply.message.content, "final", step)
+            answer = reply.message.content
+            # Contrôle d'ancrage, seulement si des outils ont servi : un chiffre de la réponse
+            # doit venir d'un résultat d'outil ou d'une question (pas de la consigne de contrôle).
+            used_tools = any(m.role == "tool" for m in messages[len(history) + 2 :])
+            evidence = [
+                m.content
+                for m in messages
+                if m.role == "tool" or (m.role == "user" and not _is_grounding_nudge(m))
+            ]
+            missing = ungrounded(answer, evidence) if used_tools else ()
+            if missing and not grounding_checked and step < limits.max_steps:
+                grounding_checked = True
+                nudge = GROUNDING_NUDGE.format(missing=", ".join(missing))
+                messages.append(AgentMessage("user", nudge))
+                continue
+            if missing:
+                answer += "\n\n" + GROUNDING_WARNING.format(missing=", ".join(missing))
+            final = result(answer, "final", step)
+            return replace(final, ungrounded=missing)
         failed_steps = failed_steps + 1 if all(t["is_error"] for t in tool_log) else 0
         if failed_steps >= limits.max_consecutive_tool_errors:
             last_error = messages[-1].content[:200]

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -157,3 +158,12 @@ def test_answer_all_requires_every_text_and_knows_the_current_year() -> None:
 
     assert score(case, agent_result(f"3,50 % en novembre {year}."), 1.0).answer_ok
     assert not score(case, agent_result("3,50 % en juillet 2024."), 1.0).answer_ok
+
+
+def test_an_ungrounded_answer_is_a_failure() -> None:
+    result = replace(agent_result("209,76", "calculator"), ungrounded=("0,75",))
+
+    run = score(CASE, result, 1.0)
+
+    assert run.answer_ok and run.tools_ok and not run.grounded and not run.ok
+    assert "| NON ANCRÉE |" in markdown_report("T", [run])
