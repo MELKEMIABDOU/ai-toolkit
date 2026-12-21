@@ -108,3 +108,14 @@ def test_compare_prints_one_row_per_file(
 
     out = capsys.readouterr().out
     assert "| modele-a | 3 |" in out and "| modele-b | 3 |" in out
+
+
+def test_thinking_follows_the_env_setting_unless_forced(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OLLAMA_AGENT_THINK", "false")  # comme la production (granite)
+
+    main(["--only", "aucun-01"], llm=NoToolLLM())
+    assert "(sans réflexion)" in capsys.readouterr().out
+    main(["--only", "aucun-01", "--think"], llm=NoToolLLM())
+    assert "(avec réflexion)" in capsys.readouterr().out

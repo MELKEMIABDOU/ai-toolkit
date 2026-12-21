@@ -262,8 +262,10 @@ def make_web_tools(
         Tool(
             name="web_search",
             description=(
-                "Cherche sur Internet, uniquement sur des sites de confiance, et renvoie titres, "
-                "adresses et extraits. Pour une information récente ou absente de tes données."
+                "Cherche sur Internet (sites de confiance uniquement). À utiliser directement, "
+                "sans demander la permission, pour toute information actuelle ou qui change : "
+                "taux, prix, cours, actualité, chiffres récents, lois en vigueur. Ne renvoie que "
+                "des extraits courts et incomplets : lis ensuite la page utile avec read_web_page."
             ),
             args_model=SearchArgs,
             func=web_search,
@@ -272,8 +274,9 @@ def make_web_tools(
         Tool(
             name="read_web_page",
             description=(
-                "Lit une page trouvée par web_search (son adresse exacte) et renvoie son texte, "
-                "par parties."
+                "Lit le texte d'une page trouvée par web_search (son adresse exacte), par "
+                "parties. À utiliser avant de répondre avec une information du web : les "
+                "extraits de web_search ne suffisent pas, et seules les pages lues sont citées."
             ),
             args_model=ReadPageArgs,
             func=read_web_page,

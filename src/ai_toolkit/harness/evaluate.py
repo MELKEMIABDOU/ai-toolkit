@@ -56,7 +56,9 @@ def ratio(text: str) -> float:
 def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -> int:
     parser = argparse.ArgumentParser(description="Évaluer le routage de l'agent.")
     parser.add_argument("--model", help="modèle Ollama du chef (défaut : OLLAMA_AGENT_MODEL)")
-    parser.add_argument("--no-think", action="store_true", help="modèle sans mode réflexion")
+    thinking = parser.add_mutually_exclusive_group()  # défaut : OLLAMA_AGENT_THINK (.env)
+    thinking.add_argument("--think", action="store_true", help="forcer le mode réflexion")
+    thinking.add_argument("--no-think", action="store_true", help="sans mode réflexion")
     parser.add_argument("--runs", type=int, default=1, help="exécutions par question")
     parser.add_argument(
         "--min-pass-hat", type=ratio, help="seuil de non-régression sur pass^k (ex. 0.9)"
@@ -97,7 +99,8 @@ def evaluate(
     settings = base.model_copy(
         update={
             "ollama_agent_model": args.model or base.ollama_agent_model,
-            "ollama_agent_think": not args.no_think,
+            # Mêmes réglages que la production (.env), sauf demande explicite.
+            "ollama_agent_think": args.think or (base.ollama_agent_think and not args.no_think),
         }
     )
     agent_llm = llm or build_agent_llm(settings)
@@ -127,7 +130,7 @@ def evaluate(
         pause=args.pause,
     )
     results = previous + new
-    think = "sans" if args.no_think else "avec"
+    think = "avec" if settings.ollama_agent_think else "sans"
     title = (
         f"Routage : {settings.ollama_agent_model} ({think} réflexion) / {PROMPT_VERSION} / "
         f"{args.runs} exécution(s)"
