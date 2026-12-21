@@ -137,3 +137,12 @@ def test_comparison_has_one_row_per_model() -> None:
 
     assert "| rapide | 1 | 100% | 100% | 100% (k=1) | 2.0 s | 2.0 s | 10 |" in table
     assert "| lent | 1 | 100% | 100% | 100% (k=1) | 30.0 s | 30.0 s | 900 |" in table
+
+
+def test_a_line_damaged_by_a_power_cut_is_skipped(tmp_path: Path) -> None:
+    path = tmp_path / "runs.jsonl"
+    save_result(path, score(CASE, agent_result("209,76", "calculator"), 1.0))
+    with path.open("ab") as file:
+        file.write(b"\x00" * 40 + b"\n" + b'{"case_id": "c", "exp')  # ce que laisse une coupure
+
+    assert [r.case_id for r in load_results(path)] == ["c"]

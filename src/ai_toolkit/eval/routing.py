@@ -2,7 +2,9 @@
 
 import json
 import math
+import os
 import statistics
+import sys
 import time
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable
@@ -133,13 +135,21 @@ def save_result(path: Path, result: RunResult) -> None:
     """Ajoute une ligne JSON tout de suite : une coupure ne perd que l'exécution en cours."""
     with path.open("a", encoding="utf-8") as file:
         file.write(json.dumps(asdict(result), ensure_ascii=False) + "\n")
+        file.flush()
+        os.fsync(file.fileno())  # vraiment écrit sur le disque, même si le PC s'éteint juste après
 
 
 def load_results(path: Path) -> list[RunResult]:
+    """Relit les exécutions enregistrées. Une ligne abîmée (coupure brutale) est ignorée :
+    l'exécution correspondante sera simplement refaite."""
     results = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            data = json.loads(line)
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if line.strip("\x00 \t"):
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                print(f"{path} ligne {number} abîmée : ignorée, elle sera refaite", file=sys.stderr)
+                continue
             for key in ("expected", "called", "calls"):
                 data[key] = tuple(data[key])
             results.append(RunResult(**data))
