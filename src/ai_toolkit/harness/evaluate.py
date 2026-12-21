@@ -63,7 +63,9 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     )
     parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
     parser.add_argument("--extra-cases", type=Path, help="questions en plus (fichier JSON)")
-    parser.add_argument("--web", action="store_true", help="recherche web (BRAVE_API_KEY)")
+    parser.add_argument(
+        "--web", action="store_true", help="recherche web (TAVILY_API_KEY ou BRAVE_API_KEY)"
+    )
     parser.add_argument(
         "--only", help="seulement les questions dont l'id commence ainsi (ex. refus,web)"
     )
@@ -79,7 +81,10 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
         if args.web:
             web = web_from_settings()
             if web is None:
-                print("Erreur : --web demande BRAVE_API_KEY dans .env", file=sys.stderr)
+                print(
+                    "Erreur : --web demande TAVILY_API_KEY ou BRAVE_API_KEY dans .env",
+                    file=sys.stderr,
+                )
                 return 2
             extra.append(web)
         return evaluate(args, llm, extra)

@@ -1,9 +1,11 @@
 """Recherche web : un faux moteur et de fausses pages (httpx.MockTransport), sans réseau."""
 
+import json
 from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import SecretStr
 
 from ai_toolkit.core.ports.agent import AgentMessage
 from ai_toolkit.harness.tools import Tool
@@ -12,9 +14,13 @@ from ai_toolkit.harness.web import (
     ReadPageArgs,
     SearchArgs,
     SearchResult,
+    TavilySearch,
+    WebSettings,
+    check_query,
     is_trusted,
     load_trusted_domains,
     make_web_tools,
+    provider_from_settings,
     with_sources,
 )
 
@@ -139,3 +145,72 @@ def test_trusted_sites_file_is_valid() -> None:
     domains = load_trusted_domains(Path("web_sources.json"))
 
     assert "europa.eu" in domains and all("/" not in d and "." in d for d in domains)
+
+
+def test_tavily_client_sends_the_key_and_our_trusted_domains() -> None:
+    seen: list[httpx.Request] = []
+
+    def tavily(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        result = {"title": "BCE", "url": ARTICLE, "content": "taux", "score": 0.8}
+        return httpx.Response(200, json={"query": "q", "results": [result]})
+
+    client = httpx.Client(transport=httpx.MockTransport(tavily))
+    results = TavilySearch("tvly-test", DOMAINS, client).search("taux BCE", 10)
+
+    assert results == [SearchResult("BCE", ARTICLE, "taux")]
+    assert seen[0].headers["Authorization"] == "Bearer tvly-test"
+    sent = json.loads(seen[0].content)
+    assert sent["include_domains"] == ["europa.eu", "lemonde.fr"]  # 2e filtre, côté moteur
+    assert sent["query"] == "taux BCE" and sent["search_depth"] == "basic"
+
+
+def test_tavily_is_preferred_then_brave_then_nothing() -> None:
+    # model_construct : des réglages de test, sans lire le vrai .env
+    both = WebSettings.model_construct(
+        tavily_api_key=SecretStr("tvly-a"), brave_api_key=SecretStr("b")
+    )
+    brave = WebSettings.model_construct(brave_api_key=SecretStr("b"))
+    none = WebSettings.model_construct()
+
+    assert isinstance(provider_from_settings(both, DOMAINS), TavilySearch)
+    assert isinstance(provider_from_settings(brave, DOMAINS), BraveSearch)
+    assert provider_from_settings(none, DOMAINS) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "kind"),
+    [
+        ("contrat de jean.dupont@client.fr", "e-mail"),
+        ("virement FR76 3000 6000 0112 3456 7890 189", "IBAN"),
+        ("appeler le 06 12 34 56 78", "téléphone"),
+        ("client +33 6 12 34 56 78", "téléphone"),
+        ("carte 4111 1111 1111 1111", "carte bancaire"),
+        ("clé sk-proj-a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6", "clé"),
+        ("x" * 201, "trop longue"),
+    ],
+)
+def test_searches_with_personal_or_secret_data_are_refused(query: str, kind: str) -> None:
+    with pytest.raises(ValueError, match=kind):
+        check_query(query)
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "taux directeur BCE décembre 2026",
+        "inflation zone euro 2024 2025 2026",
+        "SIREN 552 100 554 chiffre d'affaires",
+        "Python 3.13 release notes",
+    ],
+)
+def test_ordinary_searches_are_allowed(query: str) -> None:
+    check_query(query)  # ne lève rien
+
+
+def test_the_search_tool_applies_the_filter_before_calling_the_engine() -> None:
+    provider = FakeSearch(SearchResult("T", ARTICLE, "x"))
+    search, _ = make_web_tools(provider, DOMAINS)
+
+    with pytest.raises(ValueError, match="e-mail"):
+        search.func(SearchArgs(query="dossier de marie@exemple.fr"))

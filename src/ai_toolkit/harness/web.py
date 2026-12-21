@@ -5,11 +5,14 @@ Les protections sont dans le code, pas dans le prompt (comme les outils web de C
 - `read_web_page` ne lit qu'une adresse trouvée par `web_search` : le modèle ne peut pas
   fabriquer une adresse (sinon, un modèle manipulé pourrait faire fuiter des données dans l'URL) ;
 - le nombre d'appels par requête est limité (`max_uses`) ;
+- une recherche qui contient une donnée personnelle ou un secret est refusée (elle partirait chez
+  le moteur de recherche) ;
 - les sources citées sont ajoutées par le code, à partir des pages réellement lues.
 """
 
 import io
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,6 +34,7 @@ SOURCE_PREFIX = "Source : "  # première ligne d'une page lue avec succès
 class WebSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    tavily_api_key: SecretStr | None = None  # prioritaire s'il est configuré
     brave_api_key: SecretStr | None = None
     web_sources: Path = Path("web_sources.json")
 
@@ -65,6 +69,83 @@ class BraveSearch:
             SearchResult(r.get("title", ""), r.get("url", ""), r.get("description", ""))
             for r in results
         ]
+
+
+class TavilySearch:
+    """L'API officielle de Tavily (offre gratuite sans carte). Elle filtre aussi les domaines."""
+
+    URL = "https://api.tavily.com/search"
+
+    def __init__(
+        self, api_key: str, domains: frozenset[str], client: httpx.Client | None = None
+    ) -> None:
+        self._client = client or httpx.Client(timeout=15.0)
+        self._headers = {"Authorization": f"Bearer {api_key}"}
+        self._domains = sorted(domains)  # 2e filtre, côté moteur (le 1er reste dans notre code)
+
+    def search(self, query: str, count: int) -> list[SearchResult]:
+        payload = {
+            "query": query,
+            "max_results": min(count, 20),
+            "include_domains": self._domains,
+            "search_depth": "basic",  # 1 crédit
+        }
+        response = self._client.post(self.URL, json=payload, headers=self._headers)
+        response.raise_for_status()
+        return [
+            SearchResult(r.get("title", ""), r.get("url", ""), r.get("content", ""))
+            for r in response.json().get("results", [])
+        ]
+
+
+def provider_from_settings(settings: WebSettings, domains: frozenset[str]) -> SearchProvider | None:
+    """Tavily si sa clé existe, sinon Brave, sinon aucun moteur (pas de recherche web)."""
+    if settings.tavily_api_key and settings.tavily_api_key.get_secret_value():
+        return TavilySearch(settings.tavily_api_key.get_secret_value(), domains)
+    if settings.brave_api_key and settings.brave_api_key.get_secret_value():
+        return BraveSearch(settings.brave_api_key.get_secret_value())
+    return None
+
+
+MAX_QUERY_CHARS = 200
+_SENSITIVE = {
+    "une adresse e-mail": re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"),
+    "un IBAN": re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}(?:\s?[A-Z0-9]{1,4})?\b", re.I),
+    "un numéro de téléphone": re.compile(
+        r"(?:\+|\b00)\d[\d .-]{7,}\d|\b0[1-9](?:[ .-]?\d{2}){4}\b"
+    ),
+    "une clé ou un jeton": re.compile(
+        r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}\b"
+    ),
+}
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, char in enumerate(reversed(digits)):
+        n = int(char) * (2 if i % 2 else 1)
+        total += n - 9 if n > 9 else n
+    return total % 10 == 0
+
+
+def check_query(query: str) -> None:
+    """Refuse une recherche qui ferait sortir une donnée personnelle ou un secret.
+
+    La recherche part chez le moteur : c'est aussi un chemin de fuite si le modèle est manipulé.
+    Le filtre attrape les cas évidents ; la règle reste de ne jamais y mettre de données clients.
+    """
+    if len(query) > MAX_QUERY_CHARS:
+        raise ValueError(f"Recherche trop longue ({MAX_QUERY_CHARS} caractères au maximum).")
+    found = [label for label, pattern in _SENSITIVE.items() if pattern.search(query)]
+    for match in re.finditer(r"(?:\d[ -]?){13,19}", query):
+        digits = re.sub(r"\D", "", match.group())
+        if 13 <= len(digits) <= 19 and _luhn(digits):
+            found.append("un numéro de carte bancaire")
+    if found:
+        raise ValueError(
+            f"Recherche refusée : elle semble contenir {found[0]}. "
+            "Reformule sans aucune donnée personnelle ou confidentielle."
+        )
 
 
 def load_trusted_domains(path: Path) -> frozenset[str]:
@@ -116,6 +197,7 @@ def make_web_tools(
     pages: dict[str, str] = {}  # adresse -> texte (déjà téléchargé)
 
     def web_search(args: SearchArgs) -> str:
+        check_query(args.query)
         results = [r for r in provider.search(args.query, 10) if is_trusted(r.url, domains)][:5]
         if not results:
             return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."

@@ -14,11 +14,11 @@ from ai_toolkit.harness.builtin import calculator, make_read_file
 from ai_toolkit.harness.documents import DOCUMENT_TYPES, make_read_document
 from ai_toolkit.harness.tools import Tool, ToolRegistry
 from ai_toolkit.harness.web import (
-    BraveSearch,
     SearchProvider,
     WebSettings,
     load_trusted_domains,
     make_web_tools,
+    provider_from_settings,
 )
 
 # read_files : lire des fichiers · network : accéder au réseau · actions : modifier le monde
@@ -141,9 +141,8 @@ def web_capability(provider: SearchProvider, domains: frozenset[str]) -> Capabil
 
 
 def web_from_settings() -> Capability | None:
-    """La recherche web configurée dans `.env` (`BRAVE_API_KEY`), ou None si la clé manque."""
+    """La recherche web configurée dans `.env` (Tavily ou Brave), ou None sans clé."""
     settings = WebSettings()
-    if not settings.brave_api_key or not settings.brave_api_key.get_secret_value():
-        return None
-    provider = BraveSearch(settings.brave_api_key.get_secret_value())
-    return web_capability(provider, load_trusted_domains(settings.web_sources))
+    domains = load_trusted_domains(settings.web_sources)
+    provider = provider_from_settings(settings, domains)
+    return web_capability(provider, domains) if provider else None

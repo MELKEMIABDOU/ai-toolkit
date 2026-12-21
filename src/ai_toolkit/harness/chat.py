@@ -78,7 +78,9 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     parser.add_argument("--journal", type=Path, default=Path("logs/agent.jsonl"))
     parser.add_argument("--prompt", help="poser une seule question, puis quitter")
     parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
-    parser.add_argument("--web", action="store_true", help="recherche web (BRAVE_API_KEY)")
+    parser.add_argument(
+        "--web", action="store_true", help="recherche web (TAVILY_API_KEY ou BRAVE_API_KEY)"
+    )
     args = parser.parse_args(argv)
 
     with ExitStack() as stack:
@@ -86,7 +88,7 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
         if args.web:
             web = web_from_settings()
             if web is None:
-                print("Erreur : --web demande BRAVE_API_KEY dans .env")
+                print("Erreur : --web demande TAVILY_API_KEY ou BRAVE_API_KEY dans .env")
                 return
             extra.append(web)
         try:
