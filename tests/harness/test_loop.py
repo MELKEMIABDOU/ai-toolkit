@@ -154,3 +154,25 @@ def test_a_tool_cannot_be_called_more_than_its_limit_per_request() -> None:
     tool_results = [m.content for m in result.messages if m.role == "tool"]
     assert tool_results[0] == "2"
     assert tool_results[1].startswith("Limite atteinte : calculator au plus 1 fois")
+
+
+def test_at_a_limit_the_model_answers_with_what_it_found_without_tools() -> None:
+    class RecordingLLM(ScriptedLLM):
+        def __init__(self, *replies: AgentMessage) -> None:
+            super().__init__(*replies)
+            self.tools_seen: list[int] = []
+
+        def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
+            self.tools_seen.append(len(tools))
+            return super().reply(messages, tools)
+
+    looping = [call_calculator("1 + 1", f"c{i}") for i in range(3)]
+    llm = RecordingLLM(*looping, answer("J'ai trouvé 2 ; il me manque la source."))
+
+    result = run_agent(llm, REGISTRY, "?", limits=Limits(max_steps=3))
+
+    assert result.stop_reason == "max_steps"  # la vraie raison reste visible
+    assert result.answer == "J'ai trouvé 2 ; il me manque la source."
+    assert llm.tools_seen == [1, 1, 1, 0]  # le dernier appel n'a plus aucun outil
+    assert "Limite atteinte" in llm.seen[-1][-1].content
+    assert all("Limite atteinte" not in m.content for m in result.messages)  # pas dans l'historique

@@ -9,6 +9,7 @@ from datetime import date
 from importlib.resources import files
 from typing import Literal
 
+from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.tools import ToolOutcome, ToolRegistry
@@ -18,6 +19,10 @@ StopReason = Literal["final", "max_steps", "token_budget", "tool_errors"]
 
 
 DATA_START, DATA_END = "<<<DONNEE", "DONNEE>>>"
+FINAL_NUDGE = (
+    "Limite atteinte : tu ne peux plus utiliser d'outil. Réponds maintenant à l'utilisateur "
+    "avec ce que tu as déjà trouvé, et dis clairement ce qui manque."
+)
 
 
 def mark_untrusted(name: str | None, content: str) -> str:
@@ -107,6 +112,34 @@ def run_agent(
     def result(answer: str, reason: StopReason, step: int) -> AgentResult:
         return AgentResult(answer, reason, step, tokens_in, tokens_out, messages)
 
+    def final_answer(fallback: str, reason: StopReason, step: int) -> AgentResult:
+        """Limite atteinte : un dernier appel SANS outils, pour répondre avec ce qui est connu.
+
+        Sans outils, le modèle ne peut plus boucler. La consigne n'est pas gardée dans
+        l'historique. Si le modèle ne répond pas par du texte, on garde le message d'arrêt.
+        """
+        nonlocal tokens_in, tokens_out
+        nudge = AgentMessage("user", FINAL_NUDGE)
+        try:
+            reply = llm.reply(for_model([*messages, nudge]), [])
+        except ProviderError:
+            return result(fallback, reason, step)
+        tokens_in += reply.input_tokens
+        tokens_out += reply.output_tokens
+        if reply.message.tool_calls or not reply.message.content.strip():
+            return result(fallback, reason, step)
+        messages.append(AgentMessage("assistant", reply.message.content))
+        if journal is not None:
+            journal.write(
+                {
+                    "run_id": run_id,
+                    "step": "final",
+                    "reason": reason,
+                    "text": reply.message.content[:500],
+                }
+            )
+        return result(reply.message.content, reason, step)
+
     for step in range(1, limits.max_steps + 1):
         start = time.perf_counter()
         reply = llm.reply(for_model(messages), registry.specs())
@@ -164,5 +197,5 @@ def run_agent(
                 step,
             )
         if tokens_in + tokens_out >= limits.max_total_tokens:
-            return result("Arrêt : budget de tokens atteint.", "token_budget", step)
-    return result("Arrêt : nombre maximal d'étapes atteint.", "max_steps", limits.max_steps)
+            return final_answer("Arrêt : budget de tokens atteint.", "token_budget", step)
+    return final_answer("Arrêt : nombre maximal d'étapes atteint.", "max_steps", limits.max_steps)
