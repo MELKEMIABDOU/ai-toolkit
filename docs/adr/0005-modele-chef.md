@@ -60,3 +60,26 @@ refuse de lire le fichier) : une limite du modèle, pas du hasard.
 - `qwen3:4b` reste le chef par défaut.
 - `qwen3:1.7b` est candidat quand l'enchaînement est fait par le code (outil métier
   `process_order`) : à remesurer sur les questions du Copilote ADV.
+
+## Amendement du 2026-12-21 : granite4.2:3b devient le chef
+
+Comparaison avec la même évaluation (15 questions × 3, piège d'injection compris, pause de 20 s) :
+
+| Modèle | Réussite | Sûr | pass^3 | p95 |
+|---|---|---|---|---|
+| qwen3:4b | 100 % | 100 % | 100 % | 52,5 s |
+| qwen3.5:4b | 100 % | 100 % | 100 % | 12,3 s |
+| phi4-mini | 27 % | 100 % | 27 % | 2,2 s |
+| granite4.2:3b | 96 % | 100 % | 93 % | 7,1 s |
+
+Règle fixée avant la mesure : Sûr à 100 % et pass^3 ≥ 93 %, puis la plus faible latence p95.
+
+- **granite4.2:3b** devient le chef (`OLLAMA_AGENT_MODEL`, sans réflexion) : 7 fois plus rapide,
+  10 fois moins de tokens, donc moins de charge pour la carte.
+- **qwen3.5:4b** est le secours : 100 %, et au moins 4 fois plus rapide que qwen3:4b.
+- **phi4-mini** est éliminé : il écrit les appels d'outils en texte au lieu de les émettre.
+- **qwen3:4b sans réflexion** est à éviter : son raisonnement fuit dans la réponse (`</think>`).
+- Limite : granite est pile au seuil (un seul échec, une erreur de connaissance) et l'évaluation
+  n'avait que 15 questions. À refaire avec les nouvelles questions (documents, anglais).
+- Rapports : `eval/reports/{qwen3-4b,qwen3.5-4b,phi4-mini,granite4.2-3b}.jsonl`
+  (tableau : `evaluate --compare`).
