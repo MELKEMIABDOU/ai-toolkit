@@ -20,7 +20,11 @@ class ScriptedLLM:
 
 def test_read_file_exists_only_when_a_folder_is_given(tmp_path: Path) -> None:
     assert [s.name for s in build_registry(None).specs()] == ["calculator"]
-    assert [s.name for s in build_registry(tmp_path).specs()] == ["calculator", "read_file"]
+    assert [s.name for s in build_registry(tmp_path).specs()] == [
+        "calculator",
+        "read_file",
+        "read_document",
+    ]
 
 
 def test_single_prompt_shows_tool_calls_and_answer(

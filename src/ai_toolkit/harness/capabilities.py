@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Literal
 
 from ai_toolkit.harness.builtin import calculator, make_read_file
+from ai_toolkit.harness.documents import DOCUMENT_TYPES, make_read_document
 from ai_toolkit.harness.tools import Tool, ToolRegistry
 
 # read_files : lire des fichiers · network : accéder au réseau · actions : modifier le monde
@@ -105,4 +106,17 @@ FILES = Capability(
     permissions=frozenset({"read_files"}),
     accepts=("text/*", "application/json"),
 )
-BUILTIN: tuple[Capability, ...] = (CALCULATOR, FILES)
+
+
+def _document_tools(context: Context) -> list[Tool]:
+    return [make_read_document(context.files_dir)] if context.files_dir else []
+
+
+DOCUMENTS = Capability(
+    "documents",
+    "Lire les documents PDF, Word, Excel et PowerPoint du dossier de travail.",
+    _document_tools,
+    permissions=frozenset({"read_files"}),
+    accepts=DOCUMENT_TYPES,
+)
+BUILTIN: tuple[Capability, ...] = (CALCULATOR, FILES, DOCUMENTS)

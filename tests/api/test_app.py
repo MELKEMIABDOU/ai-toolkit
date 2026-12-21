@@ -138,13 +138,13 @@ def test_too_many_or_too_big_files_are_refused_before_the_model() -> None:
 
 
 def test_agent_is_told_when_no_tool_reads_a_file() -> None:
-    llm = ScriptedLLM(AgentMessage("assistant", "Je ne sais pas lire ce PDF."))
+    llm = ScriptedLLM(AgentMessage("assistant", "Je ne sais pas lire cette image."))
 
     client_for(llm).post(
         "/chat/files",
         data={"message": "Résume."},
-        files={"files": ("facture.pdf", b"%PDF-1.7", "application/pdf")},
+        files={"files": ("photo.png", b"\x89PNG", "image/png")},
     )
 
     note = llm.seen[0][-1].content
-    assert "- facture.pdf (application/pdf, 8 octets) : aucun outil ne sait lire ce type" in note
+    assert "- photo.png (image/png, 4 octets) : aucun outil ne sait lire ce type" in note

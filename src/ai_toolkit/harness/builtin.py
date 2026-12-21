@@ -110,7 +110,12 @@ def make_read_file(root: Path, max_bytes: int = 100_000) -> Tool:
             raise FileNotFoundError(f"Fichier introuvable : {args.path}")
         if target.stat().st_size > max_bytes:
             raise ValueError(f"Fichier trop gros ({max_bytes} octets au maximum).")
-        return target.read_text(encoding="utf-8", errors="replace")
+        data = target.read_bytes()
+        if b"\x00" in data[:8192] or data.startswith(b"%PDF"):
+            raise ValueError(
+                "Fichier binaire : pour un PDF, Word, Excel ou PowerPoint, utiliser read_document."
+            )
+        return data.decode("utf-8", errors="replace")
 
     return Tool(
         name="read_file",

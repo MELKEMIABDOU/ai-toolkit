@@ -1,0 +1,4 @@
+# Documents de test : binaires, jamais modifiés par Git (fins de ligne, espaces).
+*.pdf binary
+*.docx binary
+*.xlsx binary

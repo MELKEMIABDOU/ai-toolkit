@@ -18,7 +18,11 @@ def names(capabilities: tuple[Capability, ...], context: Context) -> list[str]:
 
 def test_files_capability_exists_only_with_a_folder(tmp_path: Path) -> None:
     assert names(BUILTIN, Context()) == ["calculator"]
-    assert names(BUILTIN, Context(files_dir=tmp_path)) == ["calculator", "read_file"]
+    assert names(BUILTIN, Context(files_dir=tmp_path)) == [
+        "calculator",
+        "read_file",
+        "read_document",
+    ]
 
 
 def test_capability_without_permission_is_refused() -> None:
@@ -59,5 +63,6 @@ def test_assembly_says_which_tool_reads_a_file_type(tmp_path: Path) -> None:
     with_folder = assemble(BUILTIN, Context(files_dir=tmp_path))
 
     assert with_folder.tools_for("text/plain") == ["read_file"]
-    assert with_folder.tools_for("application/pdf") == []
+    assert with_folder.tools_for("application/pdf") == ["read_document"]
+    assert with_folder.tools_for("image/png") == []  # aucune capacité ne lit les images
     assert assemble(BUILTIN, Context()).tools_for("text/plain") == []  # pas de dossier

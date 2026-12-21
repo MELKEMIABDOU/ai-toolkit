@@ -12,6 +12,7 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi==0.168.0",
     "httpx>=0.29.0",
+    "markitdown[docx,pdf,pptx,xls,xlsx]==0.1.10",
     "mcp>=2.3,<2.4",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
@@ -63,3 +64,7 @@ testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--strict-config", "-m", "not integration"]
 markers = ["integration: needs a running Ollama"]
 xfail_strict = true
+
+[tool.uv]
+# Prudence : ignorer les versions publiées il y a moins de 7 jours.
+exclude-newer = "7 days"
