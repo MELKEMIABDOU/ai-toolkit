@@ -20,6 +20,7 @@ from ai_toolkit.harness.builtin import ReadFileArgs, calculate, make_read_file
         ("round(1000 * (1 + 0.03) ** 10, 2)", "1343.92"),  # intérêts composés
         ("round(pi * 2 ** 2, 4)", "12.5664"),
         ("log10(1000)", "3"),
+        ("1234,50 * 17,5 / 100", "216.0375"),  # virgule décimale à la française
     ],
 )
 def test_calculate_is_exact(expression: str, expected: str) -> None:
@@ -42,6 +43,11 @@ def test_calculate_is_exact(expression: str, expected: str) -> None:
 def test_calculate_refuses_anything_but_arithmetic(expression: str) -> None:
     with pytest.raises(ValueError):
         calculate(expression)
+
+
+def test_a_misplaced_comma_gets_a_helpful_error() -> None:
+    with pytest.raises(ValueError, match="écris les décimales avec un point"):
+        calculate("sqrt(16), 5")  # avec une fonction, la virgule n'est pas convertie
 
 
 def test_read_file_reads_inside_its_folder(tmp_path: Path) -> None:

@@ -2,6 +2,7 @@
 
 import ast
 import operator
+import re
 from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -41,12 +42,17 @@ _FUNCTIONS: dict[str, Callable[..., Decimal]] = {
     "log10": lambda x: x.log10(),
 }
 _CONSTANTS = {"pi": Decimal("3.141592653589793238462643383")}
+_DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")  # 1234,50 : virgule décimale à la française
 
 
 def calculate(expression: str) -> Decimal:
     """Calcule une expression arithmétique en `Decimal`, sans jamais exécuter de code."""
     if len(expression) > 200:
         raise ValueError("Expression trop longue (200 caractères au maximum).")
+    # Sans nom de fonction, une virgule entre deux chiffres ne peut être que décimale :
+    # les petits modèles écrivent souvent « 1234,50 * 17,5 / 100 ».
+    if not re.search(r"[A-Za-z_]", expression):
+        expression = _DECIMAL_COMMA.sub(".", expression)
 
     def walk(node: ast.AST) -> Decimal:
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
@@ -68,6 +74,11 @@ def calculate(expression: str) -> Decimal:
             and 1 <= len(node.args) <= 20
         ):
             return _FUNCTIONS[node.func.id](*(walk(arg) for arg in node.args))
+        if isinstance(node, ast.Tuple):  # virgule hors d'une fonction : « round(2,5) » mal écrit…
+            raise ValueError(
+                "Virgule mal placée : écris les décimales avec un point (1234.50) ; la virgule "
+                "sépare seulement les arguments d'une fonction, ex. round(216.0375, 2)."
+            )
         raise ValueError(f"Élément non autorisé : {ast.dump(node)[:60]}")
 
     return walk(ast.parse(expression, mode="eval").body)
