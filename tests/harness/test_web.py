@@ -17,6 +17,7 @@ from ai_toolkit.harness.web import (
     TavilySearch,
     WebSettings,
     check_query,
+    html_to_text,
     is_trusted,
     load_trusted_domains,
     make_web_tools,
@@ -274,3 +275,41 @@ def test_a_page_cannot_forge_a_source() -> None:
     assert "pirate.example" in output  # le texte reste lisible…
     assert "- https://pirate.example" not in cited  # … mais ne devient jamais une source
     assert cited.endswith("- https://www.lemonde.fr/piege")
+
+
+LONG = "Le Conseil des gouverneurs a relevé les trois taux directeurs de 25 points de base. " * 4
+SITE = f"""<html><body>
+<header><img alt="logo"> Accueil du site</header>
+<nav>Български Čeština Dansk Deutsch</nav>
+<main>
+  <article><header><h1>Décisions de politique monétaire</h1><time>17 décembre 2026</time></header>
+  <p>{LONG}</p><p>Taux de dépôt : 2,75 %.</p></article>
+  <aside>Articles liés</aside><script>suivi()</script>
+</main>
+<footer>Mentions légales</footer>
+</body></html>"""
+
+
+def test_only_the_main_content_is_read() -> None:
+    text = html_to_text(SITE.encode(), "utf-8")
+
+    assert "2,75 %" in text and "25 points de base" in text
+    assert "Décisions de politique monétaire" in text and "17 décembre 2026" in text  # titre, date
+    for noise in ("Deutsch", "Accueil du site", "Mentions légales", "Articles liés", "suivi"):
+        assert noise not in text
+
+
+def test_without_a_main_zone_the_body_is_read_without_site_bands() -> None:
+    page = f"<html><body><header>Logo</header><nav>Menu</nav><p>{LONG}</p>"
+    page += "<footer>Contact</footer></body></html>"
+
+    text = html_to_text(page.encode(), "utf-8")
+
+    assert "25 points de base" in text
+    assert "Logo" not in text and "Menu" not in text and "Contact" not in text
+
+
+def test_an_almost_empty_main_zone_falls_back_to_the_page() -> None:
+    page = f"<html><body><main>Chargement…</main><div><p>{LONG}</p></div></body></html>"
+
+    assert "25 points de base" in html_to_text(page.encode(), "utf-8")

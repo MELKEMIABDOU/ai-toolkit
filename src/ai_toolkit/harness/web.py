@@ -188,13 +188,40 @@ def unmark(text: str) -> str:
     )
 
 
+# Jamais du contenu : menus, scripts, formulaires… Retirés partout.
+_NOISE = ("nav", "aside", "script", "style", "noscript", "form", "iframe", "svg", "template")
+# Bandeaux du site (logo, liens, mentions légales) : retirés seulement hors du contenu
+# principal, car l'en-tête d'un article contient souvent son titre et sa date.
+_SITE_BANDS = ("header", "footer")
+_MIN_MAIN_CHARS = 200  # zone principale presque vide (page dynamique) : on garde toute la page
+
+
+def main_content(body: bytes, charset: str) -> bytes:
+    """Garde le contenu principal d'une page HTML, sans menus ni bandeaux.
+
+    Sans ça, l'agent lit d'abord le menu du site : sur la page de la BCE du 17/12/2026, les
+    taux étaient en partie 19 sur 21. Ordre : <main>, role="main", <article>, sinon <body>.
+    """
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(body, "html.parser", from_encoding=charset)
+    for tag in soup(_NOISE):
+        tag.decompose()
+    container = soup.find("main") or soup.find(role="main") or soup.find("article")
+    if container is None or len(container.get_text(strip=True)) < _MIN_MAIN_CHARS:
+        for tag in soup(_SITE_BANDS):
+            tag.decompose()
+        container = soup.body or soup
+    return str(container).encode("utf-8")
+
+
 def html_to_text(body: bytes, charset: str) -> str:
     from markitdown import MarkItDown, StreamInfo
 
-    info = StreamInfo(mimetype="text/html", extension=".html", charset=charset)
+    info = StreamInfo(mimetype="text/html", extension=".html", charset="utf-8")
     return (
         MarkItDown(enable_plugins=False)
-        .convert_stream(io.BytesIO(body), stream_info=info)
+        .convert_stream(io.BytesIO(main_content(body, charset)), stream_info=info)
         .text_content
     )
 
