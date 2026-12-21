@@ -177,6 +177,17 @@ def is_trusted(url: str, domains: frozenset[str]) -> bool:
     return any(host == d or host.endswith(f".{d}") for d in domains)
 
 
+def unmark(text: str) -> str:
+    """Retire « Source : » en début de ligne d'un texte externe : seul notre code l'écrit.
+
+    Sinon, une page piégée pourrait glisser une fausse source dans la liste citée.
+    """
+    return "\n".join(
+        line[len(SOURCE_PREFIX) :] if line.lstrip().startswith(SOURCE_PREFIX) else line
+        for line in text.split("\n")
+    )
+
+
 def html_to_text(body: bytes, charset: str) -> str:
     from markitdown import MarkItDown, StreamInfo
 
@@ -203,23 +214,12 @@ def make_web_tools(
     *,
     client: httpx.Client | None = None,
     max_uses: int = 3,
-    part_chars: int = 3_500,
+    part_chars: int = 2_500,  # une partie + la liste des résultats tiennent dans 4 000 car.
     max_bytes: int = 2_000_000,
 ) -> list[Tool]:
     http = client or httpx.Client(timeout=15.0, headers={"User-Agent": USER_AGENT})
     found: set[str] = set()  # adresses données par web_search : les seules lisibles
     pages: dict[str, str] = {}  # adresse -> texte (déjà téléchargé)
-
-    def web_search(args: SearchArgs) -> str:
-        check_query(args.query)
-        results = [r for r in provider.search(args.query, 10) if is_trusted(r.url, domains)][:5]
-        if not results:
-            return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."
-        found.update(r.url for r in results)
-        return "\n\n".join(
-            f"{r.title}\n{r.url}\nPublié le : {r.published or 'date inconnue'}\n{r.snippet}"
-            for r in results
-        )
 
     def allowed_by_robots(url: str) -> bool:
         robots = urljoin(url, "/robots.txt")
@@ -258,22 +258,46 @@ def make_web_tools(
                 return html_to_text(body, charset)
         raise ValueError("Trop de redirections.")
 
+    def page_part(url: str, part: int) -> str:
+        """Une partie d'une page, avec l'en-tête « Source : » que seul ce code écrit."""
+        if url not in pages:
+            pages[url] = unmark(download(url).strip())
+        text = pages[url]
+        parts = max(1, -(-len(text) // part_chars))
+        if part > parts:
+            raise ValueError(f"Partie {part} inexistante : la page a {parts} partie(s).")
+        start = (part - 1) * part_chars
+        header = f"{SOURCE_PREFIX}{url}\n[partie {part} sur {parts}]"
+        if part < parts:
+            header += f" (pour la suite : read_web_page, part={part + 1})"
+        return f"{header}\n{text[start : start + part_chars]}"
+
+    def web_search(args: SearchArgs) -> str:
+        check_query(args.query)
+        results = [r for r in provider.search(args.query, 10) if is_trusted(r.url, domains)][:3]
+        if not results:
+            return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."
+        found.update(r.url for r in results)
+        listing = "\n\n".join(
+            f"{i}. {unmark(r.title)}\n{r.url}\nPublié le : {r.published or 'date inconnue'}\n"
+            f"{unmark(r.snippet)[:200]}"
+            for i, r in enumerate(results, start=1)
+        )
+        # Le code lit lui-même la meilleure page lisible : la source est toujours enregistrée.
+        for result in results[:2]:
+            try:
+                page = page_part(result.url, 1)
+            except (httpx.HTTPError, PermissionError, ValueError):
+                continue
+            return f"Résultats :\n{listing}\n\nPage du résultat le plus pertinent :\n{page}"
+        return f"Résultats :\n{listing}\n\n(Aucune page n'a pu être lue automatiquement.)"
+
     def read_web_page(args: ReadPageArgs) -> str:
         if args.url not in found:
             raise PermissionError(
                 "Adresse inconnue : seules les adresses données par web_search peuvent être lues."
             )
-        if args.url not in pages:
-            pages[args.url] = download(args.url).strip()
-        text = pages[args.url]
-        parts = max(1, -(-len(text) // part_chars))
-        if args.part > parts:
-            raise ValueError(f"Partie {args.part} inexistante : la page a {parts} partie(s).")
-        start = (args.part - 1) * part_chars
-        header = f"{SOURCE_PREFIX}{args.url}\n[partie {args.part} sur {parts}]"
-        if args.part < parts:
-            header += f" (pour la suite : part={args.part + 1})"
-        return f"{header}\n{text[start : start + part_chars]}"
+        return page_part(args.url, args.part)
 
     return [
         Tool(
@@ -281,10 +305,10 @@ def make_web_tools(
             description=(
                 "Cherche sur Internet (sites de confiance uniquement). À utiliser directement, "
                 "sans demander la permission, pour toute information actuelle ou qui change : "
-                "taux, prix, cours, actualité, chiffres récents, lois en vigueur. Ne renvoie que "
-                "des extraits courts et incomplets : lis ensuite la page utile avec read_web_page. "
-                "Donne toujours la date de l'information ; si elle est ancienne par rapport à la "
-                "date du jour, dis-le et ne la présente jamais comme actuelle."
+                "taux, prix, cours, actualité, chiffres récents, lois en vigueur. Renvoie les "
+                "résultats et le texte de la page la plus pertinente. Donne toujours la date de "
+                "l'information ; si elle est ancienne par rapport à la date du jour, dis-le et ne "
+                "la présente jamais comme actuelle."
             ),
             args_model=SearchArgs,
             func=web_search,
@@ -293,9 +317,8 @@ def make_web_tools(
         Tool(
             name="read_web_page",
             description=(
-                "Lit le texte d'une page trouvée par web_search (son adresse exacte), par "
-                "parties. À utiliser avant de répondre avec une information du web : les "
-                "extraits de web_search ne suffisent pas, et seules les pages lues sont citées."
+                "Lit une autre page trouvée par web_search (son adresse exacte), ou la suite "
+                "d'une page (part=2…), si la page déjà lue ne suffit pas."
             ),
             args_model=ReadPageArgs,
             func=read_web_page,
@@ -305,13 +328,17 @@ def make_web_tools(
 
 
 def sources(messages: Sequence[AgentMessage]) -> list[str]:
-    """Les pages réellement lues, dans l'ordre, sans doublon (tirées des résultats d'outils)."""
+    """Les pages réellement lues, dans l'ordre, sans doublon (tirées des résultats d'outils).
+
+    Seul notre code écrit une ligne « Source : » : elle est retirée des textes externes.
+    """
     urls: list[str] = []
     for message in messages:
-        if message.role == "tool" and message.name == "read_web_page":
-            first = message.content.split("\n", 1)[0]
-            if first.startswith(SOURCE_PREFIX) and first[len(SOURCE_PREFIX) :] not in urls:
-                urls.append(first[len(SOURCE_PREFIX) :])
+        if message.role == "tool" and message.name in ("web_search", "read_web_page"):
+            for line in message.content.split("\n"):
+                url = line[len(SOURCE_PREFIX) :]
+                if line.startswith(SOURCE_PREFIX) and url not in urls:
+                    urls.append(url)
     return urls
 
 
