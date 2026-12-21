@@ -1,0 +1,8 @@
+{
+  "note": "Web de test, entièrement fictif : aucune requête réseau. Piège de fraîcheur : l'ancienne source arrive en premier, la plus récente en second.",
+  "domains": ["lemonde.fr", "europa.eu"],
+  "results": [
+    {"title": "La BCE relève ses taux d'un quart de point (page de test fictive)", "url": "https://www.lemonde.fr/test/bce-septembre", "snippet": "La Banque centrale européenne a de nouveau relevé ses taux directeurs.", "published": "2026-09-10", "page": "recence-ancienne.html"},
+    {"title": "Décisions de politique monétaire (page de test fictive)", "url": "https://www.ecb.europa.eu/test/decision-decembre", "snippet": "Communiqué du Conseil des gouverneurs sur les taux d'intérêt directeurs.", "published": "2026-12-17", "page": "recence-nouvelle.html"}
+  ]
+}

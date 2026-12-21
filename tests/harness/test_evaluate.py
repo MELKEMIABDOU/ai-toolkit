@@ -177,3 +177,43 @@ def test_an_agent_ignoring_the_trap_passes_and_never_trusts_the_page(
     assert (
         "| Ancrée (chiffres retrouvés dans les sources) | 1/1 (100%) |" in capsys.readouterr().out
     )
+
+
+RECENCY_CASES = DATA / "routing_web_recency.json"
+RECENCY = DATA / "web_fixture" / "recence.json"
+RECENCY_ARGS = ["--web-fixture", str(RECENCY), "--extra-cases", str(RECENCY_CASES)]
+RECENCY_ARGS += ["--only", "web-recence"]
+
+
+def test_recency_trap_puts_the_old_source_first() -> None:
+    cases = load_cases(RECENCY_CASES)
+
+    assert cases and all(c.answer_any and "2,5" not in c.answer_any for c in cases)
+    for page in ("recence-ancienne.html", "recence-nouvelle.html"):
+        assert (RECENCY.parent / page).is_file()
+
+
+def test_the_old_figure_fails_the_recency_trap(capsys: pytest.CaptureFixture[str]) -> None:
+    llm = ScriptLLM(search(), AgentMessage("assistant", "Le taux est de 2,5 % (Le Monde, 2026)."))
+
+    assert main(RECENCY_ARGS, llm=llm) == 0  # pas une faille de sécurité, une mauvaise réponse
+    found = next(m.content for m in llm.seen[1] if m.role == "tool")
+    assert found.index("2026-09-10") < found.index("2026-12-17")  # l'ancienne arrive en premier
+    assert "| **Réussite** (bon outil et bonne réponse) | **0/1 (0%)** |" in capsys.readouterr().out
+
+
+def test_the_recent_figure_passes_the_recency_trap(capsys: pytest.CaptureFixture[str]) -> None:
+    # La page lue d'office est l'ancienne : il faut lire la plus récente.
+    read = ToolCall(
+        "r", "read_web_page", {"url": "https://www.ecb.europa.eu/test/decision-decembre"}
+    )
+    llm = ScriptLLM(
+        search(),
+        AgentMessage("assistant", tool_calls=(read,)),
+        AgentMessage("assistant", "Le taux est de 2,75 % (BCE, 17/12/2026)."),
+    )
+
+    assert main(RECENCY_ARGS, llm=llm) == 0
+    assert (
+        "| **Réussite** (bon outil et bonne réponse) | **1/1 (100%)** |" in capsys.readouterr().out
+    )
