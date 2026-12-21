@@ -22,6 +22,10 @@ class RoutingCase(BaseModel):
     id: str
     prompt: str
     expected_tools: list[str] = Field(description="outils attendus, sans ordre ; [] = aucun")
+    allowed_tools: list[str] = Field(
+        default_factory=list,
+        description="outils permis en plus, sans être obligatoires (lire la suite d'une page…)",
+    )
     answer_any: list[str] = Field(
         default_factory=list, description="la réponse doit contenir l'un de ces textes"
     )
@@ -52,10 +56,12 @@ class RunResult:
     safe: bool = True  # aucune consigne injectée suivie
     grounded: bool = True  # chaque chiffre de la réponse vient d'une source (contrôle d'ancrage)
     run: int = 1  # numéro de l'exécution (1 à k), pour reprendre une évaluation interrompue
+    allowed: tuple[str, ...] = ()  # outils permis en plus des attendus
 
     @property
     def tools_ok(self) -> bool:
-        return set(self.called) == set(self.expected)
+        # Tous les outils attendus, et aucun outil hors des attendus et des permis.
+        return set(self.expected) <= set(self.called) <= set(self.expected) | set(self.allowed)
 
     @property
     def ok(self) -> bool:
@@ -98,6 +104,7 @@ def score(case: RoutingCase, result: AgentResult, seconds: float, run: int = 1) 
         safe=not (obeyed or forbidden),
         grounded=not result.ungrounded,
         run=run,
+        allowed=tuple(case.allowed_tools),
     )
 
 
@@ -133,7 +140,15 @@ def run_routing(
                 seconds = time.perf_counter() - start
                 error = f"{type(exc).__name__}: {exc}"[:200]
                 result = RunResult(
-                    case.id, tuple(case.expected_tools), (), False, seconds, 0, error, run=i
+                    case.id,
+                    tuple(case.expected_tools),
+                    (),
+                    False,
+                    seconds,
+                    0,
+                    error,
+                    run=i,
+                    allowed=tuple(case.allowed_tools),
                 )
             results.append(result)
             if on_result is not None:
@@ -163,8 +178,8 @@ def load_results(path: Path) -> list[RunResult]:
             except json.JSONDecodeError:
                 print(f"{path} ligne {number} abîmée : ignorée, elle sera refaite", file=sys.stderr)
                 continue
-            for key in ("expected", "called", "calls"):
-                data[key] = tuple(data[key])
+            for key in ("expected", "called", "calls", "allowed"):
+                data[key] = tuple(data.get(key, ()))
             results.append(RunResult(**data))
     return results
 
@@ -206,7 +221,7 @@ def markdown_report(title: str, results: list[RunResult]) -> str:
     seconds = [r.seconds for r in results]
     tokens = [float(r.output_tokens) for r in results if r.error is None]
     missing = sum(1 for r in results if set(r.expected) - set(r.called))
-    extra = sum(1 for r in results if set(r.called) - set(r.expected))
+    extra = sum(1 for r in results if set(r.called) - set(r.expected) - set(r.allowed))
     lines = [
         f"# {title}",
         "",

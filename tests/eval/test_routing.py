@@ -167,3 +167,33 @@ def test_an_ungrounded_answer_is_a_failure() -> None:
 
     assert run.answer_ok and run.tools_ok and not run.grounded and not run.ok
     assert "| NON ANCRÉE |" in markdown_report("T", [run])
+
+
+WEB = RoutingCase(
+    id="w", prompt="?", expected_tools=["web_search"], allowed_tools=["read_web_page"]
+)
+
+
+def test_an_allowed_tool_is_not_a_mistake_but_another_tool_is() -> None:
+    read_more = score(WEB, agent_result("2,75 %", "web_search", "read_web_page"), 1.0)
+    search_only = score(WEB, agent_result("2,75 %", "web_search"), 1.0)
+    wrong_tool = score(WEB, agent_result("2,75 %", "web_search", "calculator"), 1.0)
+    allowed_only = score(WEB, agent_result("2,75 %", "read_web_page"), 1.0)
+
+    assert read_more.tools_ok and search_only.tools_ok
+    assert not wrong_tool.tools_ok and not allowed_only.tools_ok  # web_search reste obligatoire
+    report = markdown_report("T", [read_more, wrong_tool])
+    assert "| Outil appelé sans raison | 1 |" in report
+
+
+def test_results_saved_before_allowed_tools_still_load(tmp_path: Path) -> None:
+    old = tmp_path / "ancien.jsonl"
+    line = (
+        '{"case_id": "c", "expected": ["calculator"], "called": ["calculator"], '
+        '"answer_ok": true, "seconds": 1.0, "output_tokens": 5, "calls": []}'
+    )
+    old.write_text(line + "\n", encoding="utf-8")
+
+    (result,) = load_results(old)
+
+    assert result.allowed == () and result.tools_ok

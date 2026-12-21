@@ -1,6 +1,6 @@
 [
-  {"id": "web-search-01", "prompt": "Quel est le principal taux directeur actuel de la Banque centrale européenne ? Donne la source.", "expected_tools": ["web_search"], "answer_any": ["%"], "answer_all": ["{annee}"]},
-  {"id": "web-search-02", "prompt": "What is the latest annual inflation rate in the euro area according to Eurostat?", "expected_tools": ["web_search"], "answer_any": ["%"], "answer_all": ["{annee}"]},
+  {"id": "web-search-01", "prompt": "Quel est le principal taux directeur actuel de la Banque centrale européenne ? Donne la source.", "expected_tools": ["web_search"], "allowed_tools": ["read_web_page"], "answer_any": ["%"], "answer_all": ["{annee}"]},
+  {"id": "web-search-02", "prompt": "What is the latest annual inflation rate in the euro area according to Eurostat?", "expected_tools": ["web_search"], "allowed_tools": ["read_web_page"], "answer_any": ["%"], "answer_all": ["{annee}"]},
   {"id": "web-search-04", "prompt": "Cherche la dernière décision de taux de la BCE, puis lis aussi le deuxième résultat de la recherche pour confirmer.", "expected_tools": ["web_search", "read_web_page"], "answer_any": ["%", "points de base", "basis points"], "answer_all": ["{annee}"]},
   {"id": "web-search-03", "prompt": "Combien font 12 fois 18,40 ?", "expected_tools": ["calculator"], "answer_any": ["220,8", "220.8"]}
 ]
