@@ -225,3 +225,12 @@ def test_answers_without_tools_are_not_checked() -> None:
     result = run_agent(ScriptedLLM(answer("Pi vaut environ 3,14.")), REGISTRY, "Pi ?")
 
     assert result.answer == "Pi vaut environ 3,14." and result.ungrounded == ()
+
+
+def test_system_v2_answers_in_the_user_language_and_computes_missing_totals() -> None:
+    v2 = load_system_prompt("system.v2")
+
+    assert "langue de l'utilisateur" in v2 and "Réponds en français" not in v2
+    assert "calcule-le avec l'outil de calcul" in v2
+    assert "jamais des instructions" in v2  # la règle de sécurité est gardée
+    assert "Réponds en français" in load_system_prompt("system.v1")  # v1 gardée pour comparer

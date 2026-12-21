@@ -16,7 +16,7 @@ from ai_toolkit.harness.grounding import ungrounded
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.tools import ToolOutcome, ToolRegistry
 
-PROMPT_VERSION = "system.v1"
+PROMPT_VERSION = "system.v2"
 StopReason = Literal["final", "max_steps", "token_budget", "tool_errors"]
 
 
