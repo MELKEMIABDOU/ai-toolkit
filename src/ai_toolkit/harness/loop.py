@@ -1,5 +1,6 @@
 """La boucle d'agent : le modèle choisit, le code exécute, jusqu'à la réponse ou un garde-fou."""
 
+import json
 import time
 import uuid
 from collections import Counter
@@ -108,6 +109,7 @@ def run_agent(
     tokens_in = tokens_out = 0
     failed_steps = 0  # tours consécutifs où tous les appels d'outils ont échoué
     uses: Counter[str] = Counter()  # appels par outil pendant cette requête
+    seen: dict[str, ToolOutcome] = {}  # appels déjà faits (outil + arguments) et leur résultat
 
     def result(answer: str, reason: StopReason, step: int) -> AgentResult:
         return AgentResult(answer, reason, step, tokens_in, tokens_out, messages)
@@ -150,9 +152,24 @@ def run_agent(
         tool_log = []
         for call in reply.message.tool_calls:
             t0 = time.perf_counter()
-            uses[call.name] += 1
+            key = call.name + json.dumps(call.arguments, sort_keys=True, ensure_ascii=False)
+            previous = seen.get(key)
+            if previous is None:
+                uses[call.name] += 1
             limit = registry.max_uses(call.name)
-            if limit is not None and uses[call.name] > limit:
+            if previous is not None and previous.is_error:
+                # Répéter un appel qui a échoué reste un échec : la règle anti-boucle s'applique.
+                outcome = ToolOutcome(
+                    f"Appel identique déjà fait, il avait échoué : {previous.content}", True
+                )
+            elif previous is not None:
+                # On ne relance pas l'outil : son résultat est déjà plus haut.
+                outcome = ToolOutcome(
+                    f"Appel identique déjà fait dans cette requête : réutilise le résultat de "
+                    f"{call.name} plus haut, ou réponds avec ce que tu as.",
+                    False,
+                )
+            elif limit is not None and uses[call.name] > limit:
                 outcome = ToolOutcome(
                     f"Limite atteinte : {call.name} au plus {limit} fois par requête. "
                     "Réponds avec ce que tu as déjà.",
@@ -160,6 +177,7 @@ def run_agent(
                 )
             else:
                 outcome = registry.run(call, limits.tool_timeout_s)
+            seen.setdefault(key, outcome)
             messages.append(
                 AgentMessage("tool", outcome.content, tool_call_id=call.id, name=call.name)
             )

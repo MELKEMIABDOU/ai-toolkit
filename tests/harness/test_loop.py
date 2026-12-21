@@ -156,6 +156,24 @@ def test_a_tool_cannot_be_called_more_than_its_limit_per_request() -> None:
     assert tool_results[1].startswith("Limite atteinte : calculator au plus 1 fois")
 
 
+def test_an_identical_call_is_not_run_twice() -> None:
+    runs: list[str] = []
+
+    def counting(args: object) -> str:
+        runs.append("x")
+        return "2"
+
+    registry = ToolRegistry([replace(calculator, func=counting, max_uses=1)])
+    llm = ScriptedLLM(call_calculator("1 + 1", "c1"), call_calculator("1 + 1", "c2"), answer("2"))
+
+    result = run_agent(llm, registry, "?")
+
+    tool_results = [m.content for m in result.messages if m.role == "tool"]
+    assert len(runs) == 1  # l'outil n'a tourné qu'une fois
+    assert tool_results[1].startswith("Appel identique déjà fait")
+    assert result.stop_reason == "final"  # un doublon ne compte ni comme panne ni comme usage
+
+
 def test_at_a_limit_the_model_answers_with_what_it_found_without_tools() -> None:
     class RecordingLLM(ScriptedLLM):
         def __init__(self, *replies: AgentMessage) -> None:

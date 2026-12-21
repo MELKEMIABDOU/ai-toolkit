@@ -246,6 +246,7 @@ def test_search_reads_the_best_page_itself_and_records_the_source() -> None:
     message = AgentMessage("tool", output, name="web_search")
 
     assert "1. Titre" in output and "Page du résultat le plus pertinent" in output
+    assert "ne la relis pas avec read_web_page" in output
     assert f"Source : {ARTICLE}" in output and "Taux de la BCE" in output
     assert with_sources("2 %.", [message]).endswith(f"Sources :\n- {ARTICLE}")
 

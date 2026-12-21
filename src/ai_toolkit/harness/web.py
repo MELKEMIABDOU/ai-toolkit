@@ -289,7 +289,10 @@ def make_web_tools(
                 page = page_part(result.url, 1)
             except (httpx.HTTPError, PermissionError, ValueError):
                 continue
-            return f"Résultats :\n{listing}\n\nPage du résultat le plus pertinent :\n{page}"
+            return (
+                f"Résultats :\n{listing}\n\nPage du résultat le plus pertinent "
+                f"(déjà lue pour toi : ne la relis pas avec read_web_page) :\n{page}"
+            )
         return f"Résultats :\n{listing}\n\n(Aucune page n'a pu être lue automatiquement.)"
 
     def read_web_page(args: ReadPageArgs) -> str:
