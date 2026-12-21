@@ -14,10 +14,18 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ai_toolkit.core.llm.config import build_agent_llm
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
-from ai_toolkit.harness.capabilities import BUILTIN, Assembly, Capability, Context, assemble
+from ai_toolkit.harness.capabilities import (
+    BUILTIN,
+    Assembly,
+    Capability,
+    Context,
+    assemble,
+    web_from_settings,
+)
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.loop import run_agent
 from ai_toolkit.harness.tools import ToolRegistry
+from ai_toolkit.harness.web import with_sources
 
 MAX_CHARS = 4000  # une requête trop longue est refusée avant d'arriver au modèle
 MAX_FILES = 5
@@ -99,7 +107,7 @@ def create_app(
             # Le détail reste dans les journaux du serveur, pas dans la réponse au client.
             raise HTTPException(502, "Le modèle n'a pas répondu, réessayez.") from exc
         return ChatResponse(
-            answer=result.answer,
+            answer=with_sources(result.answer, result.messages),
             stop_reason=result.stop_reason,
             steps=result.steps,
             input_tokens=result.input_tokens,
@@ -145,4 +153,6 @@ def create_app(
 
 def build_app() -> FastAPI:
     """L'application réelle : le chef d'Ollama, les capacités intégrées, `logs/api.jsonl`."""
-    return create_app(build_agent_llm(), BUILTIN, JsonlJournal(Path("logs/api.jsonl")))
+    web = web_from_settings()  # la recherche web, si BRAVE_API_KEY est configurée
+    capabilities = [*BUILTIN, web] if web else list(BUILTIN)
+    return create_app(build_agent_llm(), capabilities, JsonlJournal(Path("logs/api.jsonl")))

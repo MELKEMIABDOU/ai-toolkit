@@ -18,6 +18,7 @@ class Tool:
     args_model: type[BaseModel]
     func: Callable[[Any], str]  # reçoit les arguments validés, renvoie du texte
     input_schema: dict[str, Any] | None = None  # schéma JSON fourni tel quel (outils MCP)
+    max_uses: int | None = None  # appels au maximum par requête (None : pas de limite)
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,10 @@ class ToolRegistry:
             ToolSpec(t.name, t.description, t.input_schema or t.args_model.model_json_schema())
             for t in self._tools.values()
         ]
+
+    def max_uses(self, name: str) -> int | None:
+        tool = self._tools.get(name)
+        return tool.max_uses if tool else None
 
     def run(self, call: ToolCall, timeout: float) -> ToolOutcome:
         """N'échoue jamais : toute erreur devient un message que le modèle peut lire et corriger."""

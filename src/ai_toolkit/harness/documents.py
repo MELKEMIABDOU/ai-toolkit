@@ -58,7 +58,7 @@ class ReadDocumentArgs(BaseModel):
 
 
 def make_read_document(
-    root: Path, *, part_chars: int = 6_000, max_bytes: int = 10_000_000, timeout: float = 30.0
+    root: Path, *, part_chars: int = 3_500, max_bytes: int = 10_000_000, timeout: float = 30.0
 ) -> Tool:
     """`read_document` ne lit QUE dans `root`, et renvoie le texte par parties."""
     base = root.resolve()

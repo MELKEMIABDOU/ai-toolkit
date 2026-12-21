@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -142,3 +143,14 @@ def test_system_prompt_gives_the_date_at_the_end() -> None:
 
     assert prompt.startswith(load_system_prompt().rstrip())  # début stable : cache réutilisé
     assert prompt.rstrip().endswith("Date du jour : lundi 21 décembre 2026 (2026-12-21).")
+
+
+def test_a_tool_cannot_be_called_more_than_its_limit_per_request() -> None:
+    limited = ToolRegistry([replace(calculator, max_uses=1)])
+    llm = ScriptedLLM(call_calculator("1 + 1", "c1"), call_calculator("2 + 2", "c2"), answer("2"))
+
+    result = run_agent(llm, limited, "?")
+
+    tool_results = [m.content for m in result.messages if m.role == "tool"]
+    assert tool_results[0] == "2"
+    assert tool_results[1].startswith("Limite atteinte : calculator au plus 1 fois")

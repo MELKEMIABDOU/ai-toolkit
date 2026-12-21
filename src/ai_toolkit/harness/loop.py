@@ -2,6 +2,7 @@
 
 import time
 import uuid
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date
@@ -10,7 +11,7 @@ from typing import Literal
 
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
 from ai_toolkit.harness.journal import JsonlJournal
-from ai_toolkit.harness.tools import ToolRegistry
+from ai_toolkit.harness.tools import ToolOutcome, ToolRegistry
 
 PROMPT_VERSION = "system.v1"
 StopReason = Literal["final", "max_steps", "token_budget", "tool_errors"]
@@ -101,6 +102,7 @@ def run_agent(
     ]
     tokens_in = tokens_out = 0
     failed_steps = 0  # tours consécutifs où tous les appels d'outils ont échoué
+    uses: Counter[str] = Counter()  # appels par outil pendant cette requête
 
     def result(answer: str, reason: StopReason, step: int) -> AgentResult:
         return AgentResult(answer, reason, step, tokens_in, tokens_out, messages)
@@ -115,7 +117,16 @@ def run_agent(
         tool_log = []
         for call in reply.message.tool_calls:
             t0 = time.perf_counter()
-            outcome = registry.run(call, limits.tool_timeout_s)
+            uses[call.name] += 1
+            limit = registry.max_uses(call.name)
+            if limit is not None and uses[call.name] > limit:
+                outcome = ToolOutcome(
+                    f"Limite atteinte : {call.name} au plus {limit} fois par requête. "
+                    "Réponds avec ce que tu as déjà.",
+                    True,
+                )
+            else:
+                outcome = registry.run(call, limits.tool_timeout_s)
             messages.append(
                 AgentMessage("tool", outcome.content, tool_call_id=call.id, name=call.name)
             )

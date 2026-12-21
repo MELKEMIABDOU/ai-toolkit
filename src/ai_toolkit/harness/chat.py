@@ -11,11 +11,18 @@ from pathlib import Path
 from ai_toolkit.core.llm.config import build_agent_llm
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
-from ai_toolkit.harness.capabilities import BUILTIN, Capability, Context, assemble
+from ai_toolkit.harness.capabilities import (
+    BUILTIN,
+    Capability,
+    Context,
+    assemble,
+    web_from_settings,
+)
 from ai_toolkit.harness.journal import JsonlJournal
 from ai_toolkit.harness.loop import AgentResult, run_agent
 from ai_toolkit.harness.mcp import mcp_capabilities
 from ai_toolkit.harness.tools import ToolRegistry
+from ai_toolkit.harness.web import with_sources
 
 EXIT_WORDS = {"", "exit", "quit", "q"}
 logger = logging.getLogger(__name__)
@@ -56,7 +63,7 @@ def ask(
     new_messages = result.messages[len(history) + 2 :]  # sans système, historique, question
     for line in trace_lines(new_messages):
         print(line)
-    print(f"agent> {result.answer}")
+    print(f"agent> {with_sources(result.answer, result.messages)}")
     status = "" if result.stop_reason == "final" else f", arrêt : {result.stop_reason}"
     print(
         f"  ({result.steps} tours, {result.input_tokens}+{result.output_tokens} tokens, "
@@ -71,10 +78,17 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
     parser.add_argument("--journal", type=Path, default=Path("logs/agent.jsonl"))
     parser.add_argument("--prompt", help="poser une seule question, puis quitter")
     parser.add_argument("--mcp-config", type=Path, help="serveurs MCP à brancher (mcp.json)")
+    parser.add_argument("--web", action="store_true", help="recherche web (BRAVE_API_KEY)")
     args = parser.parse_args(argv)
 
     with ExitStack() as stack:
         extra = mcp_capabilities(stack, args.mcp_config) if args.mcp_config else []
+        if args.web:
+            web = web_from_settings()
+            if web is None:
+                print("Erreur : --web demande BRAVE_API_KEY dans .env")
+                return
+            extra.append(web)
         try:
             registry = build_registry(args.root, extra)
         except RuntimeError as exc:  # un serveur MCP qui ne démarre pas
