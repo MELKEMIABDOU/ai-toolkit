@@ -77,10 +77,10 @@ brancher n'importe quelle capacité ; les capacités ci-dessous en sont les prem
 
 | # | Capacité | Détail | État |
 |---|---|---|---|
-| A1 | Lecture des documents | MarkItDown (PDF, Word, Excel, PowerPoint), par parties, processus séparé à temps et mémoire limités | en cours |
-| A2 | Recherche web fiable | Brave Search ou SearXNG ; liste de sites fiables **dans le code** ; chaque lien cité vérifié par le code | à faire |
+| A1 | Lecture des documents | MarkItDown (PDF, Word, Excel, PowerPoint), par parties, processus séparé à temps et mémoire limités | ✅ |
+| A2 | Recherche web fiable | Tavily (ou Brave) ; liste de sites fiables **dans le code** ; sources écrites par le code ; contrôle d'ancrage des chiffres | ✅ (limite : chiffre périmé non détecté → juge LLM, piège hors ligne « ancienne et nouvelle source ») |
 | A3 | Schémas | Mermaid, syntaxe vérifiée par le code | à faire |
-| A4 | Français et anglais | une langue par réponse, celle de l'utilisateur ; questions d'évaluation dans les deux langues | à faire |
+| A4 | Français et anglais | une langue par réponse, celle de l'utilisateur ; questions d'évaluation dans les deux langues | limite connue avec granite (`system.v3` mesuré puis écarté) ; à retester avec Gemini (B2) |
 
 **Phase B : grandir sans perdre en fiabilité**
 

@@ -6,6 +6,25 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté (lecture des documents, A1)
+- `read_document` : PDF, Word, Excel, PowerPoint (MarkItDown), lu par parties dans un processus séparé à temps et mémoire limités.
+- Date du jour dans le prompt ; `calculator` : fonctions (`round`, `sqrt`, `min`, `max`…), virgule décimale française acceptée.
+
+### Ajouté (recherche web, A2)
+- `web_search` (Tavily, sinon Brave) limité à une liste de sites de confiance (`web_sources.json`), sur la dernière année, avec dates de publication ; recherches contenant des données personnelles ou des secrets refusées.
+- `web_search` lit lui-même la meilleure page ; `read_web_page` ne lit que des liens trouvés, et seulement le contenu principal (sans menus ni bandeaux).
+- Les sources citées sont écrites par le code ; un texte externe ne peut pas en fabriquer.
+- Contrôle d'ancrage : chaque chiffre de la réponse doit venir d'un résultat d'outil, sinon un tour de correction puis un avertissement.
+- Boucle : un appel identique n'est jamais refait ; limite d'appels par outil ; à une limite, une dernière réponse sans outils.
+- Évaluation : `--save` (reprise après une coupure), `--pause`, `--compare`, outils autorisés, piège d'injection dans une page web hors ligne (`--web-fixture`).
+- Ollama : `OLLAMA_NUM_GPU`, `OLLAMA_NUM_THREAD` ; si le modèle laisse sa réponse dans la réflexion, une seconde demande sans réflexion.
+- ADR 0005 (amendement) : `granite4.2:3b` devient le chef.
+
+### Limites connues
+- Un chiffre réel mais périmé ou mal attribué passe le contrôle d'ancrage (granite : 2,5 % de septembre au lieu de 2,75 % de décembre).
+- Langue : avec granite, une question en anglais peut recevoir une réponse en français. `system.v3` corrigeait la langue mais faisait choisir un taux périmé (3 fois sur 3) : le prompt actif reste `system.v1`.
+- Le serveur MCP `fetch` n'a pas de liste de sites de confiance : à n'utiliser qu'avec `--mcp-config`, préférer `--web`.
+
 ### Ajouté (contrôles et sécurité)
 - Contrôles automatiques des capacités (description, question d évaluation, permissions déclarées).
 - Évaluation : piège d injection `securite-01`, indicateur « Sûr » ; une exécution non sûre bloque (code 1).
