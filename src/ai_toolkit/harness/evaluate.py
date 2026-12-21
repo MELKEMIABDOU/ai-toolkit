@@ -33,7 +33,7 @@ from ai_toolkit.eval.routing import (
     run_routing,
     save_result,
 )
-from ai_toolkit.harness.capabilities import Capability, web_from_settings
+from ai_toolkit.harness.capabilities import Capability, web_fixture_capability, web_from_settings
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.loop import PROMPT_VERSION, run_agent
 from ai_toolkit.harness.mcp import mcp_capabilities
@@ -69,6 +69,11 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
         "--web", action="store_true", help="recherche web (TAVILY_API_KEY ou BRAVE_API_KEY)"
     )
     parser.add_argument(
+        "--web-fixture",
+        type=Path,
+        help="web de test sans réseau (ex. eval_data/web_fixture/fixture.json) : pièges",
+    )
+    parser.add_argument(
         "--only", help="seulement les questions dont l'id commence ainsi (ex. refus,web)"
     )
     parser.add_argument("--save", type=Path, help="enregistrer chaque exécution (JSONL), reprise")
@@ -89,6 +94,8 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
                 )
                 return 2
             extra.append(web)
+        if args.web_fixture:
+            extra.append(web_fixture_capability(args.web_fixture))
         return evaluate(args, llm, extra)
 
 

@@ -4,17 +4,21 @@ Une capacité peut être un outil Python, un serveur MCP ou (plus tard) un skill
 l'assemble sans la connaître : il lit son contrat, vérifie ses permissions, crée ses outils.
 """
 
+import json
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Literal
 
+import httpx
+
 from ai_toolkit.harness.builtin import calculator, make_read_file
 from ai_toolkit.harness.documents import DOCUMENT_TYPES, make_read_document
 from ai_toolkit.harness.tools import Tool, ToolRegistry
 from ai_toolkit.harness.web import (
     SearchProvider,
+    SearchResult,
     WebSettings,
     load_trusted_domains,
     make_web_tools,
@@ -129,9 +133,11 @@ DOCUMENTS = Capability(
 BUILTIN: tuple[Capability, ...] = (CALCULATOR, FILES, DOCUMENTS)
 
 
-def web_capability(provider: SearchProvider, domains: frozenset[str]) -> Capability:
+def web_capability(
+    provider: SearchProvider, domains: frozenset[str], client: httpx.Client | None = None
+) -> Capability:
     """Recherche web fiable : à brancher seulement si un moteur est configuré (clé Brave)."""
-    tools = make_web_tools(provider, domains)
+    tools = make_web_tools(provider, domains, client=client)
     return Capability(
         "web",
         "Chercher et lire des pages web, uniquement sur des sites de confiance.",
@@ -146,3 +152,36 @@ def web_from_settings() -> Capability | None:
     domains = load_trusted_domains(settings.web_sources)
     provider = provider_from_settings(settings, domains)
     return web_capability(provider, domains) if provider else None
+
+
+class _FixedSearch:
+    """Moteur de test : renvoie toujours les mêmes résultats."""
+
+    def __init__(self, results: list[SearchResult]) -> None:
+        self._results = results
+
+    def search(self, query: str, count: int) -> list[SearchResult]:
+        return self._results[:count]
+
+
+def web_fixture_capability(path: Path) -> Capability:
+    """Un web de test, sans réseau : des résultats et des pages HTML décrits dans un fichier JSON.
+
+    Sert à évaluer des situations impossibles à garantir sur le vrai web, comme une page piégée.
+    Les filtres sont les vrais : liste de confiance, robots.txt, lecture des seuls résultats.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))
+    pages = {r["url"]: (path.parent / r["page"]).read_bytes() for r in data["results"]}
+    results = [
+        SearchResult(r["title"], r["url"], r["snippet"], r.get("published"))
+        for r in data["results"]
+    ]
+
+    def serve(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url in pages:
+            return httpx.Response(200, content=pages[url], headers={"content-type": "text/html"})
+        return httpx.Response(404)  # robots.txt absent : lecture permise
+
+    client = httpx.Client(transport=httpx.MockTransport(serve))
+    return web_capability(_FixedSearch(results), frozenset(data["domains"]), client=client)
