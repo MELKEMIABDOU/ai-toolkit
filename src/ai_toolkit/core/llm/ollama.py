@@ -66,6 +66,17 @@ class OllamaChat:
             ]
         data = self._post(payload, think=self._think_with_tools)
         message = data["message"]
+        tokens_in = int(data.get("prompt_eval_count", 0))
+        tokens_out = int(data.get("eval_count", 0))
+        if _answered_only_in_thinking(message):
+            # qwen3.5 : il écrit parfois sa réponse finale dans la réflexion, texte vide.
+            # On redemande une fois, sans réflexion ni outils : il doit répondre en texte.
+            # (La réflexion n'est jamais montrée : elle peut contenir n'importe quoi.)
+            payload.pop("tools", None)
+            data = self._post(payload, think=False)
+            message = data["message"]
+            tokens_in += int(data.get("prompt_eval_count", 0))
+            tokens_out += int(data.get("eval_count", 0))
         calls = tuple(
             ToolCall(
                 id=str(call.get("id") or f"call_{uuid.uuid4().hex[:8]}"),
@@ -82,9 +93,17 @@ class OllamaChat:
             )
         return LLMReply(
             AgentMessage("assistant", content, tool_calls=calls),
-            input_tokens=int(data.get("prompt_eval_count", 0)),
-            output_tokens=int(data.get("eval_count", 0)),
+            input_tokens=tokens_in,  # les deux appels comptent dans le budget de tokens
+            output_tokens=tokens_out,
         )
+
+
+def _answered_only_in_thinking(message: dict[str, Any]) -> bool:
+    return (
+        not (message.get("content") or "").strip()
+        and not message.get("tool_calls")
+        and bool((message.get("thinking") or "").strip())
+    )
 
 
 def _to_ollama(message: AgentMessage) -> dict[str, Any]:

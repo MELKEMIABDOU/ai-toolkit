@@ -118,3 +118,37 @@ def test_empty_reply_is_an_error_not_a_silent_blank_answer() -> None:
 
     with pytest.raises(ProviderError, match="Réponse vide"):
         OllamaChat("http://test", "m", transport=transport).reply([], [])
+
+
+def test_answer_left_in_thinking_is_asked_again_without_thinking_nor_tools() -> None:
+    sent: list[dict[str, Any]] = []
+    replies = [
+        {
+            "message": {"role": "assistant", "content": "", "thinking": "Total : 209,76 €."},
+            "eval_count": 16,
+        },
+        {"message": {"role": "assistant", "content": "Le total est 209,76 €."}, "eval_count": 9},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=replies.pop(0))
+
+    chat = OllamaChat("http://test", "qwen3.5:4b", transport=httpx.MockTransport(handler))
+    tool = ToolSpec("calculator", "Calcule.", {"type": "object", "properties": {}})
+
+    reply = chat.reply([AgentMessage("user", "Total ?")], [tool])
+
+    assert reply.message.content == "Le total est 209,76 €."
+    assert reply.output_tokens == 25
+    assert sent[0]["think"] is True and "tools" in sent[0]
+    assert sent[1]["think"] is False and "tools" not in sent[1]
+
+
+def test_thinking_only_twice_is_still_an_error() -> None:
+    response = {"message": {"role": "assistant", "content": "", "thinking": "hmm"}}
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=response))
+    chat = OllamaChat("http://test", "qwen3.5:4b", transport=transport)
+
+    with pytest.raises(ProviderError, match="Réponse vide"):
+        chat.reply([AgentMessage("user", "?")], [])
