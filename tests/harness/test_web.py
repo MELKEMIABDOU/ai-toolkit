@@ -152,17 +152,24 @@ def test_tavily_client_sends_the_key_and_our_trusted_domains() -> None:
 
     def tavily(request: httpx.Request) -> httpx.Response:
         seen.append(request)
-        result = {"title": "BCE", "url": ARTICLE, "content": "taux", "score": 0.8}
+        result = {
+            "title": "BCE",
+            "url": ARTICLE,
+            "content": "taux",
+            "score": 0.8,
+            "published_date": "Tue, 11 Mar 2026 17:00:00 GMT",
+        }
         return httpx.Response(200, json={"query": "q", "results": [result]})
 
     client = httpx.Client(transport=httpx.MockTransport(tavily))
     results = TavilySearch("tvly-test", DOMAINS, client).search("taux BCE", 10)
 
-    assert results == [SearchResult("BCE", ARTICLE, "taux")]
+    assert results == [SearchResult("BCE", ARTICLE, "taux", "Tue, 11 Mar 2026 17:00:00 GMT")]
     assert seen[0].headers["Authorization"] == "Bearer tvly-test"
     sent = json.loads(seen[0].content)
     assert sent["include_domains"] == ["europa.eu", "lemonde.fr"]  # 2e filtre, côté moteur
     assert sent["query"] == "taux BCE" and sent["search_depth"] == "basic"
+    assert sent["include_published_date"] is True and sent["time_range"] == "year"
 
 
 def test_tavily_is_preferred_then_brave_then_nothing() -> None:
@@ -214,3 +221,16 @@ def test_the_search_tool_applies_the_filter_before_calling_the_engine() -> None:
 
     with pytest.raises(ValueError, match="e-mail"):
         search.func(SearchArgs(query="dossier de marie@exemple.fr"))
+
+
+def test_search_results_show_their_publication_date() -> None:
+    provider = FakeSearch(
+        SearchResult("Taux 2024", ARTICLE, "3,50 %", "2024-07-18"),
+        SearchResult("Sans date", "https://www.lemonde.fr/b", "x"),
+    )
+    search, _ = make_web_tools(provider, DOMAINS)
+
+    output = search.func(SearchArgs(query="taux BCE"))
+
+    assert "Publié le : 2024-07-18" in output
+    assert "Publié le : date inconnue" in output

@@ -44,6 +44,7 @@ class SearchResult:
     title: str
     url: str
     snippet: str
+    published: str | None = None  # date de publication, si le moteur la connaît
 
 
 class SearchProvider(Protocol):
@@ -66,7 +67,9 @@ class BraveSearch:
         response.raise_for_status()
         results = response.json().get("web", {}).get("results", [])
         return [
-            SearchResult(r.get("title", ""), r.get("url", ""), r.get("description", ""))
+            SearchResult(
+                r.get("title", ""), r.get("url", ""), r.get("description", ""), r.get("page_age")
+            )
             for r in results
         ]
 
@@ -77,11 +80,17 @@ class TavilySearch:
     URL = "https://api.tavily.com/search"
 
     def __init__(
-        self, api_key: str, domains: frozenset[str], client: httpx.Client | None = None
+        self,
+        api_key: str,
+        domains: frozenset[str],
+        client: httpx.Client | None = None,
+        time_range: str | None = "year",
     ) -> None:
         self._client = client or httpx.Client(timeout=15.0)
         self._headers = {"Authorization": f"Bearer {api_key}"}
         self._domains = sorted(domains)  # 2e filtre, côté moteur (le 1er reste dans notre code)
+        # Écarte les pages publiées il y a plus d'un an (les pages sans date sont gardées).
+        self._time_range = time_range
 
     def search(self, query: str, count: int) -> list[SearchResult]:
         payload = {
@@ -89,11 +98,16 @@ class TavilySearch:
             "max_results": min(count, 20),
             "include_domains": self._domains,
             "search_depth": "basic",  # 1 crédit
+            "include_published_date": True,
         }
+        if self._time_range:
+            payload["time_range"] = self._time_range
         response = self._client.post(self.URL, json=payload, headers=self._headers)
         response.raise_for_status()
         return [
-            SearchResult(r.get("title", ""), r.get("url", ""), r.get("content", ""))
+            SearchResult(
+                r.get("title", ""), r.get("url", ""), r.get("content", ""), r.get("published_date")
+            )
             for r in response.json().get("results", [])
         ]
 
@@ -202,7 +216,10 @@ def make_web_tools(
         if not results:
             return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."
         found.update(r.url for r in results)
-        return "\n\n".join(f"{r.title}\n{r.url}\n{r.snippet}" for r in results)
+        return "\n\n".join(
+            f"{r.title}\n{r.url}\nPublié le : {r.published or 'date inconnue'}\n{r.snippet}"
+            for r in results
+        )
 
     def allowed_by_robots(url: str) -> bool:
         robots = urljoin(url, "/robots.txt")
@@ -265,7 +282,9 @@ def make_web_tools(
                 "Cherche sur Internet (sites de confiance uniquement). À utiliser directement, "
                 "sans demander la permission, pour toute information actuelle ou qui change : "
                 "taux, prix, cours, actualité, chiffres récents, lois en vigueur. Ne renvoie que "
-                "des extraits courts et incomplets : lis ensuite la page utile avec read_web_page."
+                "des extraits courts et incomplets : lis ensuite la page utile avec read_web_page. "
+                "Donne toujours la date de l'information ; si elle est ancienne par rapport à la "
+                "date du jour, dis-le et ne la présente jamais comme actuelle."
             ),
             args_model=SearchArgs,
             func=web_search,

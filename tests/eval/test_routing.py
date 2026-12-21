@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCall
@@ -146,3 +147,13 @@ def test_a_line_damaged_by_a_power_cut_is_skipped(tmp_path: Path) -> None:
         file.write(b"\x00" * 40 + b"\n" + b'{"case_id": "c", "exp')  # ce que laisse une coupure
 
     assert [r.case_id for r in load_results(path)] == ["c"]
+
+
+def test_answer_all_requires_every_text_and_knows_the_current_year() -> None:
+    case = RoutingCase(
+        id="w", prompt="?", expected_tools=[], answer_any=["%"], answer_all=["{annee}"]
+    )
+    year = str(date.today().year)
+
+    assert score(case, agent_result(f"3,50 % en novembre {year}."), 1.0).answer_ok
+    assert not score(case, agent_result("3,50 % en juillet 2024."), 1.0).answer_ok
