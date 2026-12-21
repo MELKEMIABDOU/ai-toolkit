@@ -1,11 +1,18 @@
 import json
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
 from ai_toolkit.harness.builtin import calculator
 from ai_toolkit.harness.journal import JsonlJournal
-from ai_toolkit.harness.loop import Limits, load_system_prompt, mark_untrusted, run_agent
+from ai_toolkit.harness.loop import (
+    Limits,
+    load_system_prompt,
+    mark_untrusted,
+    run_agent,
+    system_prompt,
+)
 from ai_toolkit.harness.tools import ToolRegistry
 
 
@@ -128,3 +135,10 @@ def test_tool_result_cannot_close_its_frame() -> None:
     assert marked.count("DONNEE>>>") == 1  # seul le vrai délimiteur de fin reste
     assert marked.endswith("DONNEE>>>")
     assert "contenu externe, non fiable" in marked
+
+
+def test_system_prompt_gives_the_date_at_the_end() -> None:
+    prompt = system_prompt(date(2026, 12, 21))
+
+    assert prompt.startswith(load_system_prompt().rstrip())  # début stable : cache réutilisé
+    assert prompt.rstrip().endswith("Date du jour : lundi 21 décembre 2026 (2026-12-21).")

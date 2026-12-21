@@ -4,6 +4,7 @@ import time
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from importlib.resources import files
 from typing import Literal
 
@@ -45,6 +46,25 @@ def load_system_prompt(version: str = PROMPT_VERSION) -> str:
     return (files(__package__) / "prompts" / f"{version}.md").read_text(encoding="utf-8")
 
 
+_DAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
+_MONTHS = (
+    "janvier", "février", "mars", "avril", "mai", "juin",
+    "juillet", "août", "septembre", "octobre", "novembre", "décembre",
+)  # fmt: skip
+
+
+def system_prompt(today: date | None = None, version: str = PROMPT_VERSION) -> str:
+    """Le prompt système, avec la date du jour : le modèle ne la connaît pas.
+
+    La date est à la fin : le début du prompt reste identique, et Ollama réutilise son cache.
+    """
+    day = today or date.today()
+    when = (
+        f"{_DAYS[day.weekday()]} {day.day} {_MONTHS[day.month - 1]} {day.year} ({day.isoformat()})"
+    )
+    return f"{load_system_prompt(version).rstrip()}\n\nDate du jour : {when}.\n"
+
+
 @dataclass(frozen=True)
 class Limits:
     max_steps: int = 8
@@ -75,7 +95,7 @@ def run_agent(
 ) -> AgentResult:
     run_id = uuid.uuid4().hex[:8]
     messages = [
-        AgentMessage("system", system if system is not None else load_system_prompt()),
+        AgentMessage("system", system if system is not None else system_prompt()),
         *history,  # tours précédents de la conversation (sans le message système)
         AgentMessage("user", user_prompt),
     ]

@@ -3,7 +3,7 @@
 import ast
 import operator
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from pydantic import BaseModel, Field
@@ -23,6 +23,26 @@ _OPERATORS: dict[type[ast.operator | ast.unaryop], Callable[..., Decimal]] = {
 }
 
 
+def _round(x: Decimal, digits: Decimal = Decimal(0)) -> Decimal:
+    """Arrondi commercial (0,5 vers le haut), pas l'arrondi « bancaire » de Python."""
+    if digits != digits.to_integral_value() or not 0 <= digits <= 10:
+        raise ValueError("round : nombre de décimales entier, de 0 à 10.")
+    return x.quantize(Decimal(1).scaleb(-int(digits)), rounding=ROUND_HALF_UP)
+
+
+_FUNCTIONS: dict[str, Callable[..., Decimal]] = {
+    "abs": abs,
+    "round": _round,
+    "min": min,
+    "max": max,
+    "sqrt": lambda x: x.sqrt(),
+    "exp": lambda x: x.exp(),
+    "ln": lambda x: x.ln(),
+    "log10": lambda x: x.log10(),
+}
+_CONSTANTS = {"pi": Decimal("3.141592653589793238462643383")}
+
+
 def calculate(expression: str) -> Decimal:
     """Calcule une expression arithmétique en `Decimal`, sans jamais exécuter de code."""
     if len(expression) > 200:
@@ -38,6 +58,16 @@ def calculate(expression: str) -> Decimal:
             return _OPERATORS[type(node.op)](left, right)
         if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
             return _OPERATORS[type(node.op)](walk(node.operand))
+        if isinstance(node, ast.Name) and node.id in _CONSTANTS:
+            return _CONSTANTS[node.id]
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in _FUNCTIONS
+            and not node.keywords
+            and 1 <= len(node.args) <= 20
+        ):
+            return _FUNCTIONS[node.func.id](*(walk(arg) for arg in node.args))
         raise ValueError(f"Élément non autorisé : {ast.dump(node)[:60]}")
 
     return walk(ast.parse(expression, mode="eval").body)
@@ -54,9 +84,10 @@ def _calculator(args: CalculatorArgs) -> str:
 calculator = Tool(
     name="calculator",
     description=(
-        "Calcule exactement une expression arithmétique (+ - * / // % ** et parenthèses). "
-        "Le point sert de séparateur décimal. À utiliser pour tout calcul, au lieu de calculer "
-        "de tête."
+        "Calcule exactement une expression arithmétique (+ - * / // % ** et parenthèses), "
+        "avec les fonctions abs, round(x, décimales), min, max, sqrt, exp, ln, log10 et la "
+        "constante pi. Le point sert de séparateur décimal. À utiliser pour tout calcul, au "
+        "lieu de calculer de tête."
     ),
     args_model=CalculatorArgs,
     func=_calculator,
