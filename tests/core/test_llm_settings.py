@@ -40,3 +40,12 @@ def test_agent_and_extraction_models_are_set_separately(monkeypatch: pytest.Monk
         "modele-extraction",
         "modele-chef",
     )
+
+
+def test_gpu_layers_and_threads_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OLLAMA_NUM_GPU", "16")
+    monkeypatch.setenv("OLLAMA_NUM_THREAD", "4")
+
+    settings = LLMSettings()
+
+    assert (settings.ollama_num_gpu, settings.ollama_num_thread) == (16, 4)

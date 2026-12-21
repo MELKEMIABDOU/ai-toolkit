@@ -22,6 +22,8 @@ class OllamaChat:
         retry_delay: float = 1.0,
         num_ctx: int | None = None,
         think_with_tools: bool = True,
+        num_gpu: int | None = None,
+        num_thread: int | None = None,
     ) -> None:
         self._model = model
         # qwen3 + appel d'outils : avec think=False, Ollama 0.32 renvoie une réponse vide.
@@ -30,6 +32,12 @@ class OllamaChat:
         self._options: dict[str, Any] = {"temperature": 0}
         if num_ctx is not None:
             self._options["num_ctx"] = num_ctx  # taille du contexte : à régler selon la VRAM
+        # Répartition du calcul : couches sur la carte graphique (le reste en RAM, sur le
+        # processeur) et nombre de cœurs du processeur. Absent : Ollama choisit seul.
+        if num_gpu is not None:
+            self._options["num_gpu"] = num_gpu
+        if num_thread is not None:
+            self._options["num_thread"] = num_thread
         # Connexion courte (serveur injoignable : on le sait en 5 s), lecture longue (génération).
         self._client = httpx.Client(
             base_url=base_url, timeout=httpx.Timeout(timeout, connect=5.0), transport=transport

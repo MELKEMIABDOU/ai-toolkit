@@ -152,3 +152,18 @@ def test_thinking_only_twice_is_still_an_error() -> None:
 
     with pytest.raises(ProviderError, match="Réponse vide"):
         chat.reply([AgentMessage("user", "?")], [])
+
+
+def test_gpu_layers_and_threads_are_sent_only_when_set() -> None:
+    seen: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content)["options"])
+        return httpx.Response(200, json={"message": {"content": "ok"}})
+
+    transport = httpx.MockTransport(handler)
+    OllamaChat("http://test", "m", transport=transport).reply([], [])
+    OllamaChat("http://test", "m", transport=transport, num_gpu=16, num_thread=4).reply([], [])
+
+    assert "num_gpu" not in seen[0] and "num_thread" not in seen[0]
+    assert seen[1]["num_gpu"] == 16 and seen[1]["num_thread"] == 4

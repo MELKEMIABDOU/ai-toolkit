@@ -23,6 +23,10 @@ class LLMSettings(BaseSettings):
     ollama_agent_model: str = "qwen3:4b"
     ollama_num_ctx: int = 8192
     ollama_agent_think: bool = True
+    # Contrôle de la charge : couches sur la carte graphique (0 = tout sur le processeur) et
+    # cœurs du processeur. None : Ollama décide (tout sur la carte si le modèle y tient).
+    ollama_num_gpu: int | None = None
+    ollama_num_thread: int | None = None
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash"
 
@@ -53,4 +57,6 @@ def _ollama(settings: LLMSettings, model: str) -> OllamaChat:
         model,
         num_ctx=settings.ollama_num_ctx,
         think_with_tools=settings.ollama_agent_think,
+        num_gpu=settings.ollama_num_gpu,
+        num_thread=settings.ollama_num_thread,
     )
