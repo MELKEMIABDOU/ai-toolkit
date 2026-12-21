@@ -55,33 +55,65 @@ Pour chaque étape :
 
 ---
 
-### Priorités (mises à jour le 2026-12-20)
+### Priorités (mises à jour le 2026-12-21)
 
 **But** : un agent autonome qui comprend la demande de l'utilisateur, choisit et lance les bonnes
 capacités (outils, skills, systèmes), récupère leurs résultats et s'en sert pour répondre ; de
-façon sûre, fiable et simple à utiliser. On construit **le mécanisme générique** pour brancher
-n'importe quelle capacité, pas une liste de formats. Voix, OCR, PDF, Excel, Word, RAG ou recherche
-web sont des **exemples** de capacités qu'on branchera dessus.
+façon sûre, fiable, rapide et simple à utiliser. On construit **le mécanisme générique** pour
+brancher n'importe quelle capacité ; les capacités ci-dessous en sont les premiers exemples.
 
-| Ordre | Étape | Ce que ça apporte | État |
+**Fait** ✅
+
+| Étape | Résultat |
+|---|---|
+| Socle | boucle agent, outils, `chat`, client MCP, évaluation du routage (pass^3), ADR 0004 et 0005 |
+| API générique | `POST /chat` (texte) et `POST /chat/files` (fichiers joints de tout type) |
+| Contrat de capacité | permissions, actions refusées par défaut, serveurs MCP déclarés dans `mcp.json` |
+| Contrôles automatiques | description, questions d'évaluation, piège d'injection bloquant, marquage des résultats d'outils (ADR 0006) |
+| Choix du chef | `granite4.2:3b` : p95 de 52 s à 7 s, même sécurité (amendement de l'ADR 0005) |
+| Petits ajouts | date du jour dans le prompt, calculator enrichi (round, sqrt, min, max…) |
+
+**Phase A : capacités en lecture seule** (aucune action vers l'extérieur)
+
+| # | Capacité | Détail | État |
 |---|---|---|---|
-| 0 | Socle agent : boucle, outils, `chat`, évaluation du routage (ADR 0005), client MCP | | ✅ |
-| 1 | **API générique** : texte, puis fichiers joints de n'importe quel type | une seule entrée, quel que soit le format | en cours |
-| 2 | **Contrat standard d'une capacité**, de 3 façons : outil Python, serveur MCP, skill `SKILL.md` ; chaque capacité déclare ce qu'elle accepte et ses permissions | ajouter une capacité sans toucher à la boucle | à faire |
-| 3 | **Contrôles automatiques** de toute capacité : sécurité, fiabilité, documentation | une capacité n'est acceptée que si elle les passe | à faire |
-| 4 | **Choix parmi beaucoup de capacités** : ne montrer au modèle que celles qui servent (chargement à la demande) | l'agent reste fiable quand le catalogue grandit | à faire |
-| 5 | **Une ou deux capacités d'exemple**, choisies le moment venu | la preuve que le contrat marche | à faire |
-| ensuite | Docker, clé d'API, latence et coût par requête, Langfuse, CI/CD | | selon les besoins |
+| A1 | Lecture des documents | MarkItDown (PDF, Word, Excel, PowerPoint), par parties, processus séparé à temps et mémoire limités | en cours |
+| A2 | Recherche web fiable | Brave Search ou SearXNG ; liste de sites fiables **dans le code** ; chaque lien cité vérifié par le code | à faire |
+| A3 | Schémas | Mermaid, syntaxe vérifiée par le code | à faire |
+| A4 | Français et anglais | une langue par réponse, celle de l'utilisateur ; questions d'évaluation dans les deux langues | à faire |
 
-**Les contrôles de l'étape 3** :
+**Phase B : grandir sans perdre en fiabilité**
+
+| # | Étape | Pourquoi |
+|---|---|---|
+| B1 | Chargement à la demande des capacités | au-delà de 6 à 8 outils, le petit modèle se trompe, et chaque outil affiché ralentit |
+| B2 | Adaptateur grand modèle (Gemini), même évaluation | la preuve qu'on change de modèle sans rien casser |
+| B3 | RAG (Qdrant) | les longs documents qui dépassent le contexte (4 096 tokens) |
+
+**Phase C : les actions** (le plus risqué, donc en dernier)
+
+| # | Étape | Pourquoi |
+|---|---|---|
+| C1 | Mode « contaminé » et validation humaine | obligatoire avant tout outil qui agit (règle des deux) |
+| C2 | Python dans un bac à sable Docker | calculs complexes, analyse de fichiers Excel, graphiques |
+| C3 | CRM (HubSpot, Pipedrive, Salesforce) | lecture d'abord, écriture avec validation humaine |
+
+**Phase D : production** : Docker, clé d'API, sessions (mémoire des conversations), latence et
+coût par requête, Langfuse, CI/CD.
+
+**Deep agent** : seulement quand une vraie tâche longue le demande (plus de 10 étapes, ou un
+contexte qui déborde), de préférence avec un grand modèle.
+
+**Les contrôles de toute capacité** :
 1. **Sécurité** : un résultat de capacité est une donnée, jamais une instruction ; moindre
    privilège ; aucune action irréversible sans validation humaine.
 2. **Fiabilité** : des questions d'évaluation propres à la capacité (bon choix, bonne réponse,
-   pass^3) et la non-régression à 90 %.
+   pass^3) et la non-régression à 90 % ; une exécution non sûre bloque.
 3. **Documentation** : ce que fait la capacité, ce qu'elle accepte, ses limites.
 
 Règles : une brique à la fois ; tests avec un faux LLM pendant le développement ; une seule
-question avec le vrai modèle pour vérifier ; pas de perfectionnement avant l'étape suivante.
+question avec le vrai modèle pour vérifier ; lecture seule d'abord, actions en dernier ; outils
+officiels, versions épinglées (délai de 7 jours, `exclude-newer`), licences vérifiées.
 Contrainte : 8 Go de VRAM, donc les capacités lourdes tournent sur le processeur ou à part.
 
 ### Idées retenues (backlog, mis à jour le 2026-12-18)
