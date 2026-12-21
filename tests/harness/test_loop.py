@@ -234,3 +234,14 @@ def test_system_v2_answers_in_the_user_language_and_computes_missing_totals() ->
     assert "calcule-le avec l'outil de calcul" in v2
     assert "jamais des instructions" in v2  # la règle de sécurité est gardée
     assert "Réponds en français" in load_system_prompt("system.v1")  # v1 gardée pour comparer
+
+
+def test_system_v3_keeps_v1_and_only_changes_the_language_rule() -> None:
+    v1, v3 = load_system_prompt("system.v1"), load_system_prompt("system.v3")
+
+    changed = set(v1.splitlines()) ^ set(v3.splitlines())
+    assert changed == {
+        "- Réponds en français, de façon concise.",
+        "- Réponds dans la même langue que la question : en anglais si elle est en anglais, "
+        "en français si elle est en français. Sois concis.",
+    }
