@@ -29,3 +29,25 @@ def test_years_and_plain_quantities_are_not_checked() -> None:
 
 def test_thousands_separators_are_understood() -> None:
     assert [value for _, value in numbers("1,234.50 et 1.234,50")] == [1234.50, 1234.50]
+
+
+def test_whole_amounts_are_checked() -> None:
+    answer = "Vendu 742 € ici, $1,299 là-bas, 1 899 € neuf, 12 cartons."
+
+    assert ungrounded(answer, []) == ("742", "1,299", "1 899")
+    assert ungrounded(answer, ["| Katana | 742,00 | 1299 | 1.899 |"]) == ()  # sans unité
+
+
+def test_thousands_written_with_a_space_match_the_calculator() -> None:
+    assert ungrounded("Total : 1 234,50 €", ["1234.5"]) == ()
+    assert ungrounded("Total : 9 234,50 €", ["1234.5"]) == ("9 234,50",)
+
+
+def test_a_whole_percentage_needs_more_than_the_same_digit_in_a_source() -> None:
+    assert ungrounded("Le taux est de 2 %.", ["Page 2 sur 7."]) == ("2",)
+
+
+def test_without_tools_only_amounts_and_percentages_are_checked() -> None:
+    answer = "Écran de 15,6 pouces, à 742 €, soit 20 % de moins."
+
+    assert ungrounded(answer, [], used_tools=False) == ("742", "20")

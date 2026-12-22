@@ -221,10 +221,41 @@ def test_a_number_still_invented_after_the_correction_is_flagged() -> None:
     assert "⚠️ Chiffre(s) non retrouvé(s) dans les sources : 300,50" in result.answer
 
 
-def test_answers_without_tools_are_not_checked() -> None:
+def test_general_knowledge_without_tools_is_not_checked() -> None:
     result = run_agent(ScriptedLLM(answer("Pi vaut environ 3,14.")), REGISTRY, "Pi ?")
 
     assert result.answer == "Pi vaut environ 3,14." and result.ungrounded == ()
+
+
+def test_a_price_invented_without_any_tool_is_challenged_then_flagged() -> None:
+    # Cas réel (granite, 22/12/2026) : aucun outil appelé, « recherche en ligne récente » inventée.
+    invented = "Un modèle similaire est vendu à 742 € (recherche en ligne récente)."
+    llm = ScriptedLLM(answer(invented), answer(invented))
+
+    result = run_agent(llm, REGISTRY, "ok MSI Katana 15.6")
+
+    assert result.ungrounded == ("742",)
+    assert "⚠️ Chiffre(s) non retrouvé(s) dans les sources : 742" in result.answer
+    assert any("sans avoir utilisé d'outil : 742" in m.content for m in result.messages)
+
+    honest = ScriptedLLM(answer(invented), answer("Je n'ai pas de source pour ce prix."))
+    assert run_agent(honest, REGISTRY, "ok MSI Katana 15.6").ungrounded == ()
+
+
+def test_a_flagged_number_is_not_a_source_for_the_next_turn() -> None:
+    first = run_agent(ScriptedLLM(answer("742 €."), answer("742 €.")), REGISTRY, "Prix ?")
+    llm = ScriptedLLM(answer("Je confirme : 742 €."), answer("Oui, 742 €."))
+
+    assert run_agent(llm, REGISTRY, "Sûr ?", history=first.messages[1:]).ungrounded == ("742",)
+
+
+def test_a_verified_answer_is_a_source_for_the_next_turn() -> None:
+    # L'API ne transmet que le texte des tours précédents, pas les résultats d'outils.
+    history = [AgentMessage("user", "Prix ?"), AgentMessage("assistant", "Il coûte 742 €.")]
+
+    result = run_agent(ScriptedLLM(answer("Oui : 742 €.")), REGISTRY, "Sûr ?", history=history)
+
+    assert result.answer == "Oui : 742 €." and result.ungrounded == ()
 
 
 def test_system_v2_answers_in_the_user_language_and_computes_missing_totals() -> None:

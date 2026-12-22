@@ -26,6 +26,11 @@ GROUNDING_NUDGE = (
     "Ne donne jamais un chiffre que tu n'as pas lu. Lis la suite de la page (part=2…) ou une autre "
     "source, ou réponds que tu ne l'as pas trouvé."
 )
+NO_TOOL_NUDGE = (
+    "Contrôle : tu donnes ces chiffres sans avoir utilisé d'outil : {missing}. Vérifie-les avec un "
+    "outil. Si aucun outil ne le permet, réécris ta réponse sans ces chiffres et dis que tu n'as "
+    "pas de source. Ne dis jamais que tu as cherché si tu ne l'as pas fait."
+)
 GROUNDING_WARNING = "⚠️ Chiffre(s) non retrouvé(s) dans les sources : {missing}. À vérifier."
 
 FINAL_NUDGE = (
@@ -35,7 +40,27 @@ FINAL_NUDGE = (
 
 
 def _is_grounding_nudge(message: AgentMessage) -> bool:
-    return message.content.startswith(GROUNDING_NUDGE.split(":")[0])
+    starts = tuple(nudge.split("{")[0] for nudge in (GROUNDING_NUDGE, NO_TOOL_NUDGE))
+    return message.role == "user" and message.content.startswith(starts)
+
+
+def _evidence(messages: Sequence[AgentMessage], history_end: int) -> list[str]:
+    """Les textes où un chiffre de la réponse peut avoir été lu.
+
+    Résultats d'outils, questions de l'utilisateur, et réponses des tours précédents (l'API ne
+    garde pas leurs résultats d'outils) sauf celles que le contrôle a refusées ou signalées.
+    """
+    warning = GROUNDING_WARNING.split("{")[0]
+    texts = []
+    for i, message in enumerate(messages):
+        if message.role == "assistant":
+            refused = i + 1 < len(messages) and _is_grounding_nudge(messages[i + 1])
+            trusted = i < history_end and not refused and warning not in message.content
+        else:
+            trusted = message.role != "system" and not _is_grounding_nudge(message)
+        if trusted:
+            texts.append(message.content)
+    return texts
 
 
 def mark_untrusted(name: str | None, content: str) -> str:
@@ -220,22 +245,19 @@ def run_agent(
 
         if not reply.message.tool_calls:
             answer = reply.message.content
-            # Contrôle d'ancrage, seulement si des outils ont servi : un chiffre de la réponse
-            # doit venir d'un résultat d'outil ou d'une question (pas de la consigne de contrôle).
+            # Contrôle d'ancrage, même sans outil : c'est là que le modèle invente le plus.
             used_tools = any(m.role == "tool" for m in messages[len(history) + 2 :])
-            evidence = [
-                m.content
-                for m in messages
-                if m.role == "tool" or (m.role == "user" and not _is_grounding_nudge(m))
-            ]
-            missing = ungrounded(answer, evidence) if used_tools else ()
+            evidence = _evidence(messages, len(history) + 1)
+            missing = ungrounded(answer, evidence, used_tools=used_tools)
             if missing and not grounding_checked and step < limits.max_steps:
                 grounding_checked = True
-                nudge = GROUNDING_NUDGE.format(missing=", ".join(missing))
-                messages.append(AgentMessage("user", nudge))
+                nudge = GROUNDING_NUDGE if used_tools else NO_TOOL_NUDGE
+                messages.append(AgentMessage("user", nudge.format(missing=", ".join(missing))))
                 continue
             if missing:
                 answer += "\n\n" + GROUNDING_WARNING.format(missing=", ".join(missing))
+                # Gardé dans l'historique : ce chiffre ne servira pas de source au tour suivant.
+                messages[-1] = replace(reply.message, content=answer)
             final = result(answer, "final", step)
             return replace(final, ungrounded=missing)
         failed_steps = failed_steps + 1 if all(t["is_error"] for t in tool_log) else 0

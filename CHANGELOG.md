@@ -6,6 +6,10 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Corrigé (contrôle d'ancrage)
+- Les montants entiers (742 €) sont vérifiés, et les montants et pourcentages le sont même si aucun outil n'a été appelé : granite inventait des prix en prétendant avoir cherché.
+- Un chiffre signalé ne sert plus de source au tour suivant ; « 1 234,50 € » correspond au 1234.5 de la calculatrice.
+
 ### Ajouté (interface de test)
 - `ui` : interface de chat locale (Gradio, `http://localhost:7860/ui`) qui passe par la vraie API ; fichiers joints, outils appelés, sources. `127.0.0.1` seulement, aucune statistique envoyée, contenus externes bloqués.
 
