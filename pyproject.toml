@@ -35,6 +35,9 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+ui = [
+    "gradio==6.33.0",  # interface de test locale (ai_toolkit.ui)
+]
 
 [tool.ruff]
 line-length = 100
@@ -67,5 +70,6 @@ markers = ["integration: needs a running Ollama"]
 xfail_strict = true
 
 [tool.uv]
+default-groups = ["dev", "ui"]  # `uv sync --no-default-groups` : sans outils ni interface
 # Prudence : ignorer les versions publiées il y a moins de 7 jours.
 exclude-newer = "7 days"

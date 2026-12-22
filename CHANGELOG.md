@@ -6,6 +6,9 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Ajouté (interface de test)
+- `ui` : interface de chat locale (Gradio, `http://localhost:7860/ui`) qui passe par la vraie API ; fichiers joints, outils appelés, sources. `127.0.0.1` seulement, aucune statistique envoyée, contenus externes bloqués.
+
 ### Ajouté (lecture des documents, A1)
 - `read_document` : PDF, Word, Excel, PowerPoint (MarkItDown), lu par parties dans un processus séparé à temps et mémoire limités.
 - Date du jour dans le prompt ; `calculator` : fonctions (`round`, `sqrt`, `min`, `max`…), virgule décimale française acceptée.
