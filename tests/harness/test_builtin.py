@@ -69,6 +69,19 @@ def test_read_file_refuses_to_leave_its_folder(tmp_path: Path, path: str) -> Non
         make_read_file(root).func(ReadFileArgs(path=path))
 
 
+def test_part_is_shown_to_the_model_only_after_a_long_file(tmp_path: Path) -> None:
+    (tmp_path / "court.txt").write_text("Bonjour", encoding="utf-8")
+    (tmp_path / "long.txt").write_text("ligne\n" * 1000, encoding="utf-8")
+    registry = ToolRegistry([make_read_file(tmp_path)])
+
+    def shown_after_reading(path: str) -> list[str]:
+        assert not registry.run(ToolCall("c", "read_file", {"path": path}), 5).is_error
+        return list(registry.specs()[0].parameters["properties"])
+
+    assert shown_after_reading("court.txt") == ["path"]
+    assert shown_after_reading("long.txt") == ["path", "part"]
+
+
 def test_a_long_file_is_read_by_parts_without_losing_a_line(tmp_path: Path) -> None:
     lines = [f"ligne {i} : {i},50 €" for i in range(600)]
     (tmp_path / "long.csv").write_text("\n".join(lines), encoding="utf-8")
@@ -81,12 +94,7 @@ def test_a_long_file_is_read_by_parts_without_losing_a_line(tmp_path: Path) -> N
     first = part(1)
     total = int(first.split(" sur ")[1].split("]")[0])
     texts = [part(n).split("\n", 1)[1] for n in range(1, total + 1)]
-    assert (
-        first.startswith("[long.csv : partie 1 sur")
-        and '(pour la suite : read_file avec "part": 2)' in first
-    )
+    assert first.startswith("[long.csv : partie 1 sur") and "(pour la suite : part=2)" in first
     assert "".join(texts) == "\n".join(lines)  # rien de perdu, rien en double
     assert all(text.endswith("\n") for text in texts[:-1])  # jamais au milieu d'un nombre
     assert "inexistante" in part(total + 1)
-    # `part` n'est annoncé que par l'en-tête : dans le schéma, il gênait le petit modèle.
-    assert list(registry.specs()[0].parameters["properties"]) == ["path"]

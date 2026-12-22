@@ -7,7 +7,8 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 ## [Unreleased]
 
 ### Corrigé (textes longs)
-- `read_file` lit un long fichier par parties (`part`), comme `read_document` : la fin était illisible au-delà de 4 000 caractères. `part` est annoncé par l'en-tête du fichier et non par le schéma, où il gênait granite.
+- Évaluation : `long-01` vérifie qu'un total en fin de long fichier est trouvé ; chaque question a ses propres outils, comme une requête de l'API.
+- `read_file` lit un long fichier par parties (`part`), comme `read_document` : la fin était illisible au-delà de 4 000 caractères. `part` n'est montré au modèle qu'après la lecture d'un long fichier : toujours visible, il gênait granite.
 - `web_search` n'est plus coupé : la fin de la première partie d'une page pouvait être perdue. Les parties se terminent à une fin de ligne, pour ne pas couper un nombre.
 - Conversation longue : l'API et `chat` ne gardent que les derniers messages (8 000 caractères) et le disent (`forgotten`), au lieu de laisser Ollama couper sans prévenir. `chat` ne garde plus les résultats d'outils des tours précédents.
 

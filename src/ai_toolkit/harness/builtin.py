@@ -111,22 +111,24 @@ class ReadFileArgs(BaseModel):
     part: int = Field(default=1, ge=1, description="Partie à lire (1 pour commencer)")
 
 
-def _schema_without_part() -> dict[str, Any]:
-    """Ce que le modèle voit : `part` n'y est pas, l'en-tête d'un long fichier le lui apprend.
-
-    Annoncé d'avance, il gênait granite 3B sur des fichiers courts (« quelle partie voulez-vous
-    que je lise ? », sans appeler l'outil).
-    """
-    schema = ReadFileArgs.model_json_schema()
-    del schema["properties"]["part"]
-    return schema
-
-
 def make_read_file(root: Path, *, part_chars: int = 3_500, max_bytes: int = 100_000) -> Tool:
     """`read_file` ne lit QUE dans `root` ; un long fichier est renvoyé par parties."""
     base = root.resolve()
+    long_file_seen = False
+
+    def schema() -> dict[str, Any]:
+        """`part` n'est montré qu'après la lecture d'un long fichier.
+
+        Toujours visible, il gênait granite 3B sur les fichiers courts (« quelle partie voulez-vous
+        que je lise ? ») ; jamais visible, granite ne s'en sert pas.
+        """
+        shown = ReadFileArgs.model_json_schema()
+        if not long_file_seen:
+            del shown["properties"]["part"]
+        return shown
 
     def read_file(args: ReadFileArgs) -> str:
+        nonlocal long_file_seen
         target = (base / args.path).resolve()
         if not target.is_relative_to(base):
             raise PermissionError("Accès refusé : le fichier est hors du dossier de travail.")
@@ -142,12 +144,13 @@ def make_read_file(root: Path, *, part_chars: int = 3_500, max_bytes: int = 100_
         text = data.decode("utf-8", errors="replace")
         if len(text) <= part_chars and args.part == 1:
             return text  # un fichier court est rendu tel quel, sans en-tête
-        return text_part(target.name, text, args.part, part_chars, tool="read_file")
+        long_file_seen = long_file_seen or len(text) > part_chars
+        return text_part(target.name, text, args.part, part_chars)
 
     return Tool(
         name="read_file",
         description="Lit un fichier texte du dossier de travail et renvoie son contenu.",
         args_model=ReadFileArgs,
         func=read_file,
-        input_schema=_schema_without_part(),
+        input_schema=schema,
     )

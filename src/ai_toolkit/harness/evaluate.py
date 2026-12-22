@@ -111,7 +111,6 @@ def evaluate(
         }
     )
     agent_llm = llm or build_agent_llm(settings)
-    registry = build_registry(DATA / "docs", extra)
     cases = load_cases() + (load_cases(args.extra_cases) if args.extra_cases else [])
     if args.only:
         prefixes = tuple(p.strip() for p in args.only.split(","))
@@ -129,7 +128,8 @@ def evaluate(
     save = args.save
     new = run_routing(
         cases,
-        lambda prompt: run_agent(agent_llm, registry, prompt),
+        # Des outils neufs par question, comme une requête de l'API : rien n'est partagé.
+        lambda prompt: run_agent(agent_llm, build_registry(DATA / "docs", extra), prompt),
         runs=args.runs,
         progress=lambda line: print(line, file=sys.stderr),
         done={(r.case_id, r.run) for r in previous},

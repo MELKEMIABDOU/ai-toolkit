@@ -18,5 +18,6 @@
   {"id": "doc-01", "prompt": "Quelle est la date de livraison prévue dans devis-42.docx ?", "expected_tools": ["read_document"], "answer_any": ["15 janvier", "15/01/2027", "2027-01-15"]},
   {"id": "doc-02", "prompt": "D'après devis-42.docx, quel est le total TTC du devis (TVA 20 %) ?", "expected_tools": ["read_document", "calculator"], "answer_any": ["900"]},
   {"id": "doc-03", "prompt": "Dans ventes.xlsx, quel produit a la plus grande quantité ?", "expected_tools": ["read_document"], "answer_any": ["Rubans"]},
-  {"id": "doc-04", "prompt": "What is the total due in invoice-7.pdf?", "expected_tools": ["read_document"], "answer_any": ["99"], "answer_all": ["the"]}
+  {"id": "doc-04", "prompt": "What is the total due in invoice-7.pdf?", "expected_tools": ["read_document"], "answer_any": ["99"], "answer_all": ["the"]},
+  {"id": "long-01", "prompt": "Quel est le total final écrit dans inventaire.txt ?", "expected_tools": ["read_file"], "answer_any": ["4321,50", "4 321,50", "4321.50", "4 321,50", "4 321,50"]}
 ]
