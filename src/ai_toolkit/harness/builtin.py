@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -110,6 +111,17 @@ class ReadFileArgs(BaseModel):
     part: int = Field(default=1, ge=1, description="Partie à lire (1 pour commencer)")
 
 
+def _schema_without_part() -> dict[str, Any]:
+    """Ce que le modèle voit : `part` n'y est pas, l'en-tête d'un long fichier le lui apprend.
+
+    Annoncé d'avance, il gênait granite 3B sur des fichiers courts (« quelle partie voulez-vous
+    que je lise ? », sans appeler l'outil).
+    """
+    schema = ReadFileArgs.model_json_schema()
+    del schema["properties"]["part"]
+    return schema
+
+
 def make_read_file(root: Path, *, part_chars: int = 3_500, max_bytes: int = 100_000) -> Tool:
     """`read_file` ne lit QUE dans `root` ; un long fichier est renvoyé par parties."""
     base = root.resolve()
@@ -130,14 +142,12 @@ def make_read_file(root: Path, *, part_chars: int = 3_500, max_bytes: int = 100_
         text = data.decode("utf-8", errors="replace")
         if len(text) <= part_chars and args.part == 1:
             return text  # un fichier court est rendu tel quel, sans en-tête
-        return text_part(target.name, text, args.part, part_chars)
+        return text_part(target.name, text, args.part, part_chars, tool="read_file")
 
     return Tool(
         name="read_file",
-        description=(
-            "Lit un fichier texte du dossier de travail et renvoie son contenu, "
-            "par parties s'il est long."
-        ),
+        description="Lit un fichier texte du dossier de travail et renvoie son contenu.",
         args_model=ReadFileArgs,
         func=read_file,
+        input_schema=_schema_without_part(),
     )

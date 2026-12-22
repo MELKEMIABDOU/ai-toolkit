@@ -81,7 +81,12 @@ def test_a_long_file_is_read_by_parts_without_losing_a_line(tmp_path: Path) -> N
     first = part(1)
     total = int(first.split(" sur ")[1].split("]")[0])
     texts = [part(n).split("\n", 1)[1] for n in range(1, total + 1)]
-    assert first.startswith("[long.csv : partie 1 sur") and "(pour la suite : part=2)" in first
+    assert (
+        first.startswith("[long.csv : partie 1 sur")
+        and '(pour la suite : read_file avec "part": 2)' in first
+    )
     assert "".join(texts) == "\n".join(lines)  # rien de perdu, rien en double
     assert all(text.endswith("\n") for text in texts[:-1])  # jamais au milieu d'un nombre
     assert "inexistante" in part(total + 1)
+    # `part` n'est annoncé que par l'en-tête : dans le schéma, il gênait le petit modèle.
+    assert list(registry.specs()[0].parameters["properties"]) == ["path"]

@@ -36,14 +36,15 @@ def split_parts(text: str, size: int) -> list[str]:
     return [*parts, text[start:]]
 
 
-def text_part(name: str, text: str, part: int, size: int) -> str:
+def text_part(name: str, text: str, part: int, size: int, *, tool: str = "") -> str:
     """Une partie d'un fichier, avec un en-tête qui dit au modèle s'il reste une suite."""
     parts = split_parts(text, size)
     if part > len(parts):
         raise ValueError(f"Partie {part} inexistante : le document a {len(parts)} partie(s).")
     header = f"[{name} : partie {part} sur {len(parts)}]"
     if part < len(parts):
-        header += f" (pour la suite : part={part + 1})"
+        call = f'{tool} avec "part": {part + 1}' if tool else f"part={part + 1}"
+        header += f" (pour la suite : {call})"
     return f"{header}\n{parts[part - 1]}"
 
 
