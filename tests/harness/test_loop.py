@@ -112,7 +112,19 @@ def test_repeated_tool_errors_stop_the_agent_early() -> None:
     result = run_agent(ScriptedLLM(*failing), REGISTRY, "?", limits=Limits(max_steps=8))
 
     assert (result.stop_reason, result.steps) == ("tool_errors", 3)
-    assert "Élément non autorisé" in result.answer
+    # L'erreur interne reste dans les messages (et le journal), jamais dans la réponse.
+    assert "Élément non autorisé" in result.messages[-1].content
+    assert "Élément non autorisé" not in result.answer and "les outils ont échoué" in result.answer
+
+
+def test_after_repeated_tool_errors_the_model_says_what_is_missing() -> None:
+    failing = [call_calculator("deux + deux", f"c{i}") for i in range(3)]
+    llm = ScriptedLLM(*failing, answer("Je n'ai pas réussi à faire ce calcul."))
+
+    result = run_agent(llm, REGISTRY, "?")
+
+    assert result.stop_reason == "tool_errors"
+    assert result.answer == "Je n'ai pas réussi à faire ce calcul."
 
 
 def test_a_successful_tool_call_resets_the_error_count() -> None:
@@ -194,6 +206,16 @@ def test_at_a_limit_the_model_answers_with_what_it_found_without_tools() -> None
     assert llm.tools_seen == [1, 1, 1, 0]  # le dernier appel n'a plus aucun outil
     assert "Limite atteinte" in llm.seen[-1][-1].content
     assert all("Limite atteinte" not in m.content for m in result.messages)  # pas dans l'historique
+
+
+def test_a_number_invented_at_a_limit_is_flagged_too() -> None:
+    llm = ScriptedLLM(call_calculator("1 + 1"), answer("Le prix est 742 €."))
+
+    result = run_agent(llm, REGISTRY, "Prix ?", limits=Limits(max_steps=1))
+
+    assert (result.stop_reason, result.ungrounded) == ("max_steps", ("742",))
+    assert "⚠️ Chiffre(s) non retrouvé(s) dans les sources : 742" in result.answer
+    assert result.messages[-1].content == result.answer  # pas une source au tour suivant
 
 
 def test_an_invented_number_gets_one_correction_turn() -> None:

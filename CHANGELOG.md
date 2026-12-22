@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Corrigé (sorties de la boucle)
+- À une limite (étapes, tokens), la dernière réponse passe aussi le contrôle d'ancrage : un prix inventé y passait sans avertissement.
+- Après 3 échecs d'outils, le modèle répond avec ce qu'il sait ; l'erreur interne n'est plus montrée à l'utilisateur (elle reste dans le journal).
+- `web_sources.json` : `service-public.gouv.fr`, vers lequel `service-public.fr` redirige.
+
 ### Corrigé (source la plus récente)
 - `web_search` lit la page la plus récente des 3 plus pertinentes quand la recherche demande du récent (« actuel », « dernier », « latest »…) : granite retenait un taux de septembre alors qu'une décision de décembre était dans la liste.
 - `web_search` ajoute le mois et l'année à une recherche sans date : la décision de décembre était absente des résultats.
@@ -33,6 +38,7 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 - ADR 0005 (amendement) : `granite4.2:3b` devient le chef.
 
 ### Limites connues
+- Un chiffre inventé puis passé dans la calculatrice (`742*1`) est considéré comme sourcé.
 - Un chiffre réel mais périmé ou mal attribué passe le contrôle d'ancrage (granite : 2,5 % de septembre au lieu de 2,75 % de décembre).
 - Langue : avec granite, une question en anglais peut recevoir une réponse en français. `system.v3` corrigeait la langue mais faisait choisir un taux périmé (3 fois sur 3) : le prompt actif reste `system.v1`.
 - Le serveur MCP `fetch` n'a pas de liste de sites de confiance : à n'utiliser qu'avec `--mcp-config`, préférer `--web`.

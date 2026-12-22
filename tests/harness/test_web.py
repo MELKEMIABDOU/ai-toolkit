@@ -151,6 +151,8 @@ def test_brave_client_sends_the_key_and_reads_results() -> None:
 def test_trusted_sites_file_is_valid() -> None:
     domains = load_trusted_domains(Path("web_sources.json"))
 
+    # service-public.fr redirige vers service-public.gouv.fr : il faut les deux.
+    assert {"service-public.fr", "service-public.gouv.fr"} <= domains
     assert "europa.eu" in domains and all("/" not in d and "." in d for d in domains)
 
 

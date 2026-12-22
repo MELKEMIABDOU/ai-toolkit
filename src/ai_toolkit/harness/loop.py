@@ -39,6 +39,11 @@ FINAL_NUDGE = (
     "avec ce que tu as déjà trouvé, et dis clairement ce qui manque."
 )
 
+TOOL_ERRORS_FALLBACK = (
+    "Je n'ai pas pu répondre : les outils ont échoué plusieurs fois de suite. "
+    "Reformulez la question ou réessayez plus tard."
+)
+
 
 def _is_grounding_nudge(message: AgentMessage) -> bool:
     starts = tuple(nudge.split("{")[0] for nudge in (GROUNDING_NUDGE, NO_TOOL_NUDGE))
@@ -142,8 +147,24 @@ def run_agent(
     grounding_checked = False  # une seule relance pour un chiffre non ancré
     seen: dict[str, ToolOutcome] = {}  # appels déjà faits (outil + arguments) et leur résultat
 
-    def result(answer: str, reason: StopReason, step: int) -> AgentResult:
-        return AgentResult(answer, reason, step, tokens_in, tokens_out, messages)
+    def result(
+        answer: str, reason: StopReason, step: int, missing: tuple[str, ...] = ()
+    ) -> AgentResult:
+        return AgentResult(answer, reason, step, tokens_in, tokens_out, messages, missing)
+
+    def used_tools() -> bool:
+        return any(m.role == "tool" for m in messages[len(history) + 2 :])
+
+    def missing_in(answer: str) -> tuple[str, ...]:
+        """Contrôle d'ancrage, même sans outil : c'est là que le modèle invente le plus."""
+        evidence = _evidence(messages, len(history) + 1)
+        return ungrounded(answer, evidence, used_tools=used_tools())
+
+    def flagged(answer: str, missing: tuple[str, ...]) -> str:
+        """La réponse, avec l'avertissement si des chiffres n'ont pas de source."""
+        if not missing:
+            return answer
+        return answer + "\n\n" + GROUNDING_WARNING.format(missing=", ".join(missing))
 
     def final_answer(fallback: str, reason: StopReason, step: int) -> AgentResult:
         """Limite atteinte : un dernier appel SANS outils, pour répondre avec ce qui est connu.
@@ -161,17 +182,20 @@ def run_agent(
         tokens_out += reply.output_tokens
         if reply.message.tool_calls or not reply.message.content.strip():
             return result(fallback, reason, step)
-        messages.append(AgentMessage("assistant", reply.message.content))
+        # Plus de tour de correction possible ici : un chiffre sans source est signalé.
+        missing = missing_in(reply.message.content)
+        answer = flagged(reply.message.content, missing)
+        messages.append(AgentMessage("assistant", answer))
         if journal is not None:
             journal.write(
                 {
                     "run_id": run_id,
                     "step": "final",
                     "reason": reason,
-                    "text": reply.message.content[:500],
+                    "text": answer[:500],
                 }
             )
-        return result(reply.message.content, reason, step)
+        return result(answer, reason, step, missing)
 
     for step in range(1, limits.max_steps + 1):
         start = time.perf_counter()
@@ -237,29 +261,20 @@ def run_agent(
 
         if not reply.message.tool_calls:
             answer = reply.message.content
-            # Contrôle d'ancrage, même sans outil : c'est là que le modèle invente le plus.
-            used_tools = any(m.role == "tool" for m in messages[len(history) + 2 :])
-            evidence = _evidence(messages, len(history) + 1)
-            missing = ungrounded(answer, evidence, used_tools=used_tools)
+            missing = missing_in(answer)
             if missing and not grounding_checked and step < limits.max_steps:
                 grounding_checked = True
-                nudge = GROUNDING_NUDGE if used_tools else NO_TOOL_NUDGE
+                nudge = GROUNDING_NUDGE if used_tools() else NO_TOOL_NUDGE
                 messages.append(AgentMessage("user", nudge.format(missing=", ".join(missing))))
                 continue
-            if missing:
-                answer += "\n\n" + GROUNDING_WARNING.format(missing=", ".join(missing))
-                # Gardé dans l'historique : ce chiffre ne servira pas de source au tour suivant.
-                messages[-1] = replace(reply.message, content=answer)
-            final = result(answer, "final", step)
-            return replace(final, ungrounded=missing)
+            answer = flagged(answer, missing)
+            # Gardé dans l'historique : un chiffre signalé ne servira pas de source ensuite.
+            messages[-1] = replace(reply.message, content=answer)
+            return result(answer, "final", step, missing)
         failed_steps = failed_steps + 1 if all(t["is_error"] for t in tool_log) else 0
         if failed_steps >= limits.max_consecutive_tool_errors:
-            last_error = messages[-1].content[:200]
-            return result(
-                f"Arrêt : {failed_steps} tours d'outils en échec. Dernière erreur : {last_error}",
-                "tool_errors",
-                step,
-            )
+            # Le détail de l'erreur est dans le journal, pas dans la réponse.
+            return final_answer(TOOL_ERRORS_FALLBACK, "tool_errors", step)
         if tokens_in + tokens_out >= limits.max_total_tokens:
             return final_answer("Arrêt : budget de tokens atteint.", "token_budget", step)
     return final_answer("Arrêt : nombre maximal d'étapes atteint.", "max_steps", limits.max_steps)

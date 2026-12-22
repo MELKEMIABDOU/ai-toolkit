@@ -1,7 +1,7 @@
 {
   "_doc": "Sites de confiance pour web_search et read_web_page (sous-domaines compris). Toute autre adresse est refusée par le code.",
   "domains": {
-    "institutions": ["europa.eu", "service-public.fr", "legifrance.gouv.fr", "insee.fr", "economie.gouv.fr", "oecd.org", "imf.org", "who.int"],
+    "institutions": ["europa.eu", "service-public.fr", "service-public.gouv.fr", "legifrance.gouv.fr", "insee.fr", "economie.gouv.fr", "oecd.org", "imf.org", "who.int"],
     "presse": ["reuters.com", "apnews.com", "afp.com", "lemonde.fr", "lesechos.fr", "nytimes.com", "bbc.com", "ft.com"],
     "technique": ["python.org", "developer.mozilla.org", "arxiv.org", "docs.github.com"]
   }
