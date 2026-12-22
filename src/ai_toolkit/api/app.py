@@ -24,7 +24,7 @@ from ai_toolkit.harness.capabilities import (
     web_from_settings,
 )
 from ai_toolkit.harness.journal import JsonlJournal
-from ai_toolkit.harness.loop import run_agent
+from ai_toolkit.harness.loop import recent_history, run_agent
 from ai_toolkit.harness.tools import ToolRegistry
 from ai_toolkit.harness.web import with_sources
 
@@ -67,6 +67,7 @@ class ChatResponse(BaseModel):
     output_tokens: int
     seconds: float
     tool_calls: list[ToolCallOut]
+    forgotten: int = 0  # anciens messages non donnés au modèle, faute de place
 
 
 def safe_name(name: str | None, index: int) -> str:
@@ -108,7 +109,7 @@ def create_app(
     app = FastAPI(title="ai-toolkit")
 
     def answer(message: str, history: list[Turn], registry: ToolRegistry) -> ChatResponse:
-        turns = [AgentMessage(turn.role, turn.content) for turn in history]
+        turns = recent_history([AgentMessage(turn.role, turn.content) for turn in history])
         start = time.perf_counter()
         try:
             result = run_agent(llm, registry, message, history=turns, journal=journal)
@@ -127,6 +128,7 @@ def create_app(
                 for message in result.messages
                 for call in message.tool_calls
             ],
+            forgotten=len(history) - len(turns),
         )
 
     @app.get("/health")

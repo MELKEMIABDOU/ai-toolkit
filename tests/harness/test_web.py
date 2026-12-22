@@ -8,8 +8,8 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from ai_toolkit.core.ports.agent import AgentMessage
-from ai_toolkit.harness.tools import Tool
+from ai_toolkit.core.ports.agent import AgentMessage, ToolCall
+from ai_toolkit.harness.tools import Tool, ToolRegistry
 from ai_toolkit.harness.web import (
     BraveSearch,
     ReadPageArgs,
@@ -371,3 +371,27 @@ def test_an_almost_empty_main_zone_falls_back_to_the_page() -> None:
     page = f"<html><body><main>Chargement…</main><div><p>{LONG}</p></div></body></html>"
 
     assert "25 points de base" in html_to_text(page.encode(), "utf-8")
+
+
+def test_the_first_page_is_never_cut_even_with_long_results() -> None:
+    words = [f"mot{i:04d}" for i in range(600)]
+    html = "<main>" + "".join(f"<p>{word}</p>" for word in words) + "</main>"
+    urls = [f"https://www.lemonde.fr/{i}/{'x' * 360}" for i in range(3)]
+    results = [SearchResult("T" * 500, url, "s" * 900) for url in urls]
+    too_long = SearchResult("T", "https://www.lemonde.fr/" + "y" * 500, "s")
+
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, text=html, headers={"content-type": "text/html"})
+
+    client = httpx.Client(transport=httpx.MockTransport(site))
+    registry = ToolRegistry(make_web_tools(FakeSearch(too_long, *results), DOMAINS, client=client))
+
+    first = registry.run(ToolCall("a", "web_search", {"query": "taux"}), 5).content
+    args = {"url": urls[0], "part": 2}
+    second = registry.run(ToolCall("b", "read_web_page", args), 5).content
+
+    assert "tronqué" not in first and "yyyy" not in first
+    last_read = max(i for i, word in enumerate(words) if word in first)
+    assert words[last_read + 1] in second and words[last_read] not in second

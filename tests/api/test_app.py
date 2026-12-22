@@ -214,3 +214,14 @@ def test_a_request_cannot_read_a_page_found_by_another() -> None:
 
     assert "Page" in llm.seen[1][-1].content
     assert "Adresse inconnue" in llm.seen[3][-1].content
+
+
+def test_a_history_too_long_for_the_context_is_shortened_and_reported() -> None:
+    llm = ScriptedLLM(AgentMessage("assistant", "Oui."), AgentMessage("assistant", "Oui."))
+    long = [{"role": role, "content": "x" * 4000} for role in ("user", "assistant")] * 10
+
+    body = client_for(llm).post("/chat", json={"message": "?", "history": long}).json()
+
+    assert body["forgotten"] == 18
+    assert len(llm.seen[0]) == 4  # système, le dernier échange, la question
+    assert client_for(llm).post("/chat", json={"message": "?"}).json()["forgotten"] == 0

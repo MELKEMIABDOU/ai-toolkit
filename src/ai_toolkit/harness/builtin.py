@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ai_toolkit.harness.tools import Tool
+from ai_toolkit.harness.tools import Tool, text_part
 
 _OPERATORS: dict[type[ast.operator | ast.unaryop], Callable[..., Decimal]] = {
     ast.Add: operator.add,
@@ -107,10 +107,11 @@ calculator = Tool(
 
 class ReadFileArgs(BaseModel):
     path: str = Field(description="Chemin du fichier, relatif au dossier de travail")
+    part: int = Field(default=1, ge=1, description="Partie à lire (1 pour commencer)")
 
 
-def make_read_file(root: Path, max_bytes: int = 100_000) -> Tool:
-    """`read_file` ne peut lire QUE dans `root` (moindre privilège)."""
+def make_read_file(root: Path, *, part_chars: int = 3_500, max_bytes: int = 100_000) -> Tool:
+    """`read_file` ne lit QUE dans `root` ; un long fichier est renvoyé par parties."""
     base = root.resolve()
 
     def read_file(args: ReadFileArgs) -> str:
@@ -126,11 +127,17 @@ def make_read_file(root: Path, max_bytes: int = 100_000) -> Tool:
             raise ValueError(
                 "Fichier binaire : pour un PDF, Word, Excel ou PowerPoint, utiliser read_document."
             )
-        return data.decode("utf-8", errors="replace")
+        text = data.decode("utf-8", errors="replace")
+        if len(text) <= part_chars and args.part == 1:
+            return text  # un fichier court est rendu tel quel, sans en-tête
+        return text_part(target.name, text, args.part, part_chars)
 
     return Tool(
         name="read_file",
-        description="Lit un fichier texte du dossier de travail et renvoie son contenu.",
+        description=(
+            "Lit un fichier texte du dossier de travail et renvoie son contenu, "
+            "par parties s'il est long."
+        ),
         args_model=ReadFileArgs,
         func=read_file,
     )

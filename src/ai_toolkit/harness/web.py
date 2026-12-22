@@ -28,7 +28,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ai_toolkit.core.ports.agent import AgentMessage
 from ai_toolkit.harness.dates import MONTHS
-from ai_toolkit.harness.tools import Tool
+from ai_toolkit.harness.tools import Tool, split_parts
 
 USER_AGENT = "ai-toolkit (agent local)"
 SOURCE_PREFIX = "Source : "  # première ligne d'une page lue avec succès
@@ -284,6 +284,9 @@ class ReadPageArgs(BaseModel):
     part: int = Field(default=1, ge=1, description="Partie à lire (1 pour commencer)")
 
 
+MAX_URL_CHARS = 400  # une adresse plus longue est écartée (elle ne peut pas être raccourcie)
+
+
 def make_client() -> httpx.Client:
     return httpx.Client(timeout=15.0, headers={"User-Agent": USER_AGENT})
 
@@ -294,7 +297,7 @@ def make_web_tools(
     *,
     client: httpx.Client | None = None,
     max_uses: int = 3,
-    part_chars: int = 2_500,  # une partie + la liste des résultats tiennent dans 4 000 car.
+    part_chars: int = 2_500,
     max_bytes: int = 2_000_000,
 ) -> list[Tool]:
     http = client or make_client()
@@ -342,20 +345,22 @@ def make_web_tools(
         """Une partie d'une page, avec l'en-tête « Source : » que seul ce code écrit."""
         if url not in pages:
             pages[url] = unmark(download(url).strip())
-        text = pages[url]
-        parts = max(1, -(-len(text) // part_chars))
-        if part > parts:
-            raise ValueError(f"Partie {part} inexistante : la page a {parts} partie(s).")
-        start = (part - 1) * part_chars
-        header = f"{SOURCE_PREFIX}{url}\n[partie {part} sur {parts}]"
-        if part < parts:
+        parts = split_parts(pages[url], part_chars)
+        if part > len(parts):
+            raise ValueError(f"Partie {part} inexistante : la page a {len(parts)} partie(s).")
+        header = f"{SOURCE_PREFIX}{url}\n[partie {part} sur {len(parts)}]"
+        if part < len(parts):
             header += f" (pour la suite : read_web_page, part={part + 1})"
-        return f"{header}\n{text[start : start + part_chars]}"
+        return f"{header}\n{parts[part - 1]}"
 
     def web_search(args: SearchArgs) -> str:
         check_query(args.query)
         query = with_current_month(args.query, date.today())
-        trusted = [r for r in provider.search(query, 10) if is_trusted(r.url, domains)]
+        trusted = [
+            r
+            for r in provider.search(query, 10)
+            if is_trusted(r.url, domains) and len(r.url) <= MAX_URL_CHARS
+        ]
         # Les 3 plus pertinents. Classés par date seulement si la recherche demande du récent :
         # pour une règle stable (un seuil de TVA), la page la plus pertinente reste la première.
         results = trusted[:3]
@@ -365,7 +370,7 @@ def make_web_tools(
             return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."
         found.update(r.url for r in results)
         listing = "\n\n".join(
-            f"{i}. {unmark(r.title)}\n{r.url}\n"
+            f"{i}. {unmark(r.title)[:120]}\n{r.url}\n"
             f"Publié le : {published_day(r) or r.published or 'date inconnue'}\n"
             f"{unmark(r.snippet)[:200]}"
             for i, r in enumerate(results, start=1)
@@ -403,6 +408,9 @@ def make_web_tools(
             args_model=SearchArgs,
             func=web_search,
             max_uses=max_uses,
+            # Liste (3 résultats bornés) + une partie de page : jamais coupé, sinon la fin de la
+            # partie 1 serait perdue sans que la partie 2 la contienne.
+            max_output_chars=part_chars + 3_500,
         ),
         Tool(
             name="read_web_page",

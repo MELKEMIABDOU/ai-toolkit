@@ -19,7 +19,7 @@ from ai_toolkit.harness.capabilities import (
     web_from_settings,
 )
 from ai_toolkit.harness.journal import JsonlJournal
-from ai_toolkit.harness.loop import AgentResult, run_agent
+from ai_toolkit.harness.loop import AgentResult, recent_history, run_agent
 from ai_toolkit.harness.mcp import mcp_capabilities
 from ai_toolkit.harness.tools import ToolRegistry
 from ai_toolkit.harness.web import with_sources
@@ -133,7 +133,12 @@ def run_chat(llm: ToolCallingLLM, registry: ToolRegistry, args: argparse.Namespa
         except ProviderError as exc:
             print(f"  Erreur du modèle : {exc}")
             continue
-        history = result.messages[1:]  # tout sauf le message système
+        # Comme l'API : questions et réponses seulement, sans les longs résultats d'outils.
+        turn = [AgentMessage("user", question), AgentMessage("assistant", result.answer)]
+        kept = recent_history([*history, *turn])
+        if len(kept) < len(history) + 2:
+            print("  (conversation longue : les plus anciens messages sont oubliés)")
+        history = kept
 
 
 if __name__ == "__main__":

@@ -106,6 +106,25 @@ def system_prompt(today: date | None = None, version: str = PROMPT_VERSION) -> s
     return f"{load_system_prompt(version).rstrip()}\n\nDate du jour : {when}.\n"
 
 
+MAX_HISTORY_CHARS = 8_000  # environ 2 300 tokens sur 8 192 : le reste sert aux outils
+
+
+def recent_history(
+    history: Sequence[AgentMessage], max_chars: int = MAX_HISTORY_CHARS
+) -> list[AgentMessage]:
+    """Les derniers messages qui tiennent dans `max_chars`, en commençant par une question.
+
+    Au-delà du contexte, Ollama coupe sans prévenir : le code choisit donc ce qui est oublié.
+    """
+    size, start = 0, len(history)
+    while start > 0 and size + len(history[start - 1].content) <= max_chars:
+        start -= 1
+        size += len(history[start].content)
+    while start < len(history) and history[start].role != "user":
+        start += 1
+    return list(history[start:])
+
+
 @dataclass(frozen=True)
 class Limits:
     max_steps: int = 8

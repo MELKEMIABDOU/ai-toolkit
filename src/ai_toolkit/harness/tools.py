@@ -19,6 +19,32 @@ class Tool:
     func: Callable[[Any], str]  # reçoit les arguments validés, renvoie du texte
     input_schema: dict[str, Any] | None = None  # schéma JSON fourni tel quel (outils MCP)
     max_uses: int | None = None  # appels au maximum par requête (None : pas de limite)
+    max_output_chars: int | None = None  # taille maximale du résultat (None : celle du registre)
+
+
+def split_parts(text: str, size: int) -> list[str]:
+    """Découpe un texte en parties de `size` caractères au plus, sans rien perdre.
+
+    La coupure se fait à une fin de ligne si possible, pour ne pas couper un nombre en deux.
+    """
+    parts, start = [], 0
+    while len(text) - start > size:
+        newline = text.rfind("\n", start + size // 2, start + size)
+        end = newline + 1 if newline != -1 else start + size
+        parts.append(text[start:end])
+        start = end
+    return [*parts, text[start:]]
+
+
+def text_part(name: str, text: str, part: int, size: int) -> str:
+    """Une partie d'un fichier, avec un en-tête qui dit au modèle s'il reste une suite."""
+    parts = split_parts(text, size)
+    if part > len(parts):
+        raise ValueError(f"Partie {part} inexistante : le document a {len(parts)} partie(s).")
+    header = f"[{name} : partie {part} sur {len(parts)}]"
+    if part < len(parts):
+        header += f" (pour la suite : part={part + 1})"
+    return f"{header}\n{parts[part - 1]}"
 
 
 @dataclass(frozen=True)
@@ -67,6 +93,7 @@ class ToolRegistry:
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
 
-        if len(output) > self._max_output_chars:
-            output = output[: self._max_output_chars] + "\n[… résultat tronqué]"
+        limit = tool.max_output_chars or self._max_output_chars
+        if len(output) > limit:
+            output = output[:limit] + "\n[… résultat tronqué]"
         return ToolOutcome(output, False)

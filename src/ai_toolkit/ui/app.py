@@ -67,6 +67,10 @@ def details(body: dict[str, Any]) -> gr.ChatMessage:
         f"{body['steps']} tours, {body['input_tokens']}+{body['output_tokens']} tokens, "
         f"arrêt : {body['stop_reason']}"
     )
+    if body["forgotten"]:
+        summary += (
+            f"\n{body['forgotten']} ancien(s) message(s) oublié(s) : conversation trop longue"
+        )
     names = ", ".join(call["name"] for call in body["tool_calls"]) or "aucun"
     return gr.ChatMessage(
         role="assistant",

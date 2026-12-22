@@ -10,7 +10,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from ai_toolkit.harness.tools import Tool
+from ai_toolkit.harness.tools import Tool, text_part
 
 DOCUMENT_SUFFIXES = frozenset({".pdf", ".docx", ".pptx", ".xlsx", ".xls"})
 DOCUMENT_TYPES = (
@@ -81,14 +81,7 @@ def make_read_document(
         text = cache[key]
         if not text:
             return "Le document ne contient aucun texte lisible (peut-être une image scannée)."
-        parts = max(1, -(-len(text) // part_chars))  # division arrondie vers le haut
-        if args.part > parts:
-            raise ValueError(f"Partie {args.part} inexistante : le document a {parts} partie(s).")
-        start = (args.part - 1) * part_chars
-        header = f"[{target.name} : partie {args.part} sur {parts}]"
-        if args.part < parts:
-            header += f" (pour la suite : part={args.part + 1})"
-        return f"{header}\n{text[start : start + part_chars]}"
+        return text_part(target.name, text, args.part, part_chars)
 
     return Tool(
         name="read_document",

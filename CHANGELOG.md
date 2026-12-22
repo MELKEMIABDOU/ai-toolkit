@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Corrigé (textes longs)
+- `read_file` lit un long fichier par parties (`part`), comme `read_document` : la fin était illisible au-delà de 4 000 caractères.
+- `web_search` n'est plus coupé : la fin de la première partie d'une page pouvait être perdue. Les parties se terminent à une fin de ligne, pour ne pas couper un nombre.
+- Conversation longue : l'API et `chat` ne gardent que les derniers messages (8 000 caractères) et le disent (`forgotten`), au lieu de laisser Ollama couper sans prévenir. `chat` ne garde plus les résultats d'outils des tours précédents.
+
 ### Sécurité (données privées)
 - API : avec un fichier joint, les capacités réseau sont coupées, pour que le contenu d'un document ne parte pas dans une recherche. `private: true` fait de même sur `/chat` ; l'interface l'envoie dès qu'un fichier a été joint dans la conversation.
 - Les adresses et les pages web ne sont plus partagées entre les requêtes de l'API.

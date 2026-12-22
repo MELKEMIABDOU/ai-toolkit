@@ -11,6 +11,7 @@ from ai_toolkit.harness.loop import (
     Limits,
     load_system_prompt,
     mark_untrusted,
+    recent_history,
     run_agent,
     system_prompt,
 )
@@ -298,3 +299,11 @@ def test_system_v3_keeps_v1_and_only_changes_the_language_rule() -> None:
         "- Réponds dans la même langue que la question : en anglais si elle est en anglais, "
         "en français si elle est en français. Sois concis.",
     }
+
+
+def test_a_long_conversation_keeps_the_latest_turns_and_starts_with_a_question() -> None:
+    turns = [AgentMessage("user", "q" * 10), AgentMessage("assistant", "r" * 10)] * 3
+
+    assert recent_history(turns, 60) == turns
+    assert recent_history(turns, 45) == turns[2:]  # la moitié de tour restante est écartée
+    assert recent_history(turns, 5) == [] == recent_history([], 5)
