@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
+from ai_toolkit.eval.routing import load_results
 from ai_toolkit.harness.chat import build_registry
 from ai_toolkit.harness.evaluate import DATA, load_cases, main
 
@@ -95,6 +96,24 @@ def test_save_then_resume_does_not_redo_finished_runs(
 
     assert again.calls == 0  # tout était déjà fait
     assert "Reprise : 3 exécution(s) déjà faites" in capsys.readouterr().err
+
+
+def test_a_save_file_from_another_version_is_not_resumed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "m.jsonl"
+    args = ["--only", "aucun", "--save", str(path)]
+    main([*args, "--model", "modele-a"], llm=NoToolLLM())
+    saved = path.read_text(encoding="utf-8")
+    (first, *_) = load_results(path)
+    assert first.model == "modele-a" and first.prompt and first.code and first.case_hash
+
+    other = CountingLLM()
+    assert main([*args, "--model", "modele-b"], llm=other) == 2
+    assert other.calls == 0 and "autre version" in capsys.readouterr().err
+
+    path.write_text(saved.replace(first.case_hash, "ancienne"), encoding="utf-8")
+    assert main([*args, "--model", "modele-a"], llm=other) == 2  # la question a changé
 
 
 def test_compare_prints_one_row_per_file(

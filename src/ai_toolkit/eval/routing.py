@@ -1,5 +1,6 @@
 """Évaluation générique du routage d'un agent : bon outil, bonne réponse, latence, tokens."""
 
+import hashlib
 import json
 import math
 import os
@@ -42,6 +43,23 @@ class RoutingCase(BaseModel):
     )
 
 
+def case_hash(case: RoutingCase) -> str:
+    return hashlib.sha256(case.model_dump_json().encode()).hexdigest()[:8]
+
+
+def code_hash(root: Path) -> str:
+    """Empreinte du code et des prompts de l'agent, même non commités.
+
+    L'interface et l'API n'y sont pas : elles ne changent pas une mesure.
+    """
+    digest = hashlib.sha256()
+    for folder in ("core", "eval", "harness"):
+        for path in sorted((root / folder).rglob("*")):
+            if path.suffix in {".py", ".md"}:
+                digest.update(path.relative_to(root).as_posix().encode() + path.read_bytes())
+    return digest.hexdigest()[:8]
+
+
 @dataclass(frozen=True)
 class RunResult:
     case_id: str
@@ -57,6 +75,18 @@ class RunResult:
     grounded: bool = True  # chaque chiffre de la réponse vient d'une source (contrôle d'ancrage)
     run: int = 1  # numéro de l'exécution (1 à k), pour reprendre une évaluation interrompue
     allowed: tuple[str, ...] = ()  # outils permis en plus des attendus
+    # D'où vient la mesure (vide : mesure faite avant que ces champs existent).
+    model: str = ""
+    think: bool | None = None
+    prompt: str = ""  # version du prompt système
+    code: str = ""  # empreinte du code de l'agent
+    commit: str = ""  # pour retrouver le code dans git
+    case_hash: str = ""  # empreinte de la question et de ses critères
+
+    @property
+    def origin(self) -> tuple[str, bool | None, str, str]:
+        """Deux exécutions ne se mélangent que si leur origine est la même."""
+        return self.model, self.think, self.prompt, self.code
 
     @property
     def tools_ok(self) -> bool:
@@ -287,4 +317,66 @@ def comparison_report(by_model: dict[str, list[RunResult]]) -> str:
             f"{percentile(seconds, 0.5):.1f} s | {percentile(seconds, 0.95):.1f} s | "
             f"{statistics.median(tokens) if tokens else 0:.0f} |"
         )
+    lines += ["", *(_origin_line(name, results) for name, results in by_model.items())]
+    (first, before), *others = by_model.items()
+    for name, after in others:
+        lines += ["", *_changes(first, before, name, after)]
     return "\n".join(lines) + "\n"
+
+
+def _origin_line(name: str, results: list[RunResult]) -> str:
+    known = {r.origin: r for r in results}
+    if len(known) != 1 or not results[0].model:
+        why = "plusieurs versions mélangées" if len(known) > 1 else "version non enregistrée"
+        return f"- {name} : {why}"
+    r = results[0]
+    think = "avec" if r.think else "sans"
+    commit = f", commit {r.commit}" if r.commit else ""
+    return f"- {name} : {r.model} ({think} réflexion), {r.prompt}, code {r.code}{commit}"
+
+
+def _by_case(results: list[RunResult]) -> dict[str, list[RunResult]]:
+    cases: dict[str, list[RunResult]] = defaultdict(list)
+    for r in results:
+        cases[r.case_id].append(r)
+    return cases
+
+
+def _changes(first: str, before: list[RunResult], second: str, after: list[RunResult]) -> list[str]:
+    """Ce qui a changé, question par question, sur les seules questions communes."""
+    old, new = _by_case(before), _by_case(after)
+    common = [case_id for case_id in old if case_id in new]
+    lines = [f"## {first} → {second}", ""]
+    if alone := sorted(old.keys() ^ new.keys()):
+        lines += [f"Questions présentes d'un seul côté, à ne pas comparer : {', '.join(alone)}", ""]
+    if not common:
+        return [*lines, "Aucune question commune."]
+
+    def passed(runs: list[RunResult]) -> float:
+        return sum(r.ok for r in runs) / len(runs)
+
+    def total(cases: dict[str, list[RunResult]]) -> float:
+        return sum(passed(cases[case_id]) for case_id in common) / len(common)
+
+    lines.append(f"Sur les {len(common)} questions communes : {total(old):.0%} → {total(new):.0%}")
+    rows = []
+    for case_id in common:
+        a, b = old[case_id], new[case_id]
+        if passed(a) == passed(b):
+            continue
+        hashes = {r.case_hash for r in (*a, *b)}
+        note = (
+            "impossible de savoir si la question a changé"
+            if "" in hashes
+            else "question ou critères modifiés"
+            if len(hashes) > 1
+            else ""
+        )
+        rows.append(
+            f"| {case_id} | {sum(r.ok for r in a)}/{len(a)} | {sum(r.ok for r in b)}/{len(b)} "
+            f"| {'mieux' if passed(b) > passed(a) else 'MOINS BIEN'} | {note} |"
+        )
+    if not rows:
+        return [*lines, "Aucune question n'a changé de résultat."]
+    head = ["", "| Question | Avant | Après | Sens | Remarque |", "|---|---|---|---|---|"]
+    return [*lines, *head, *rows]

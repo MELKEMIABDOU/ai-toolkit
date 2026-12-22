@@ -6,6 +6,7 @@ from ai_toolkit.core.ports.agent import AgentMessage, ToolCall
 from ai_toolkit.eval.routing import (
     RoutingCase,
     RunResult,
+    code_hash,
     comparison_report,
     load_results,
     markdown_report,
@@ -197,3 +198,43 @@ def test_results_saved_before_allowed_tools_still_load(tmp_path: Path) -> None:
     (result,) = load_results(old)
 
     assert result.allowed == () and result.tools_ok
+
+
+def test_comparison_uses_common_questions_and_lists_what_changed() -> None:
+    def run(case_id: str, ok: bool, case_hash: str = "h") -> RunResult:
+        return RunResult(case_id, (), (), ok, 1.0, 1, model="m", case_hash=case_hash)
+
+    before = [run("stable", True), run("casse", True), run("critere", True, "ancien")]
+    after = [run("stable", True), run("casse", False), run("critere", False), run("neuve", True)]
+
+    report = comparison_report({"avant": before, "apres": after})
+
+    assert "à ne pas comparer : neuve" in report
+    assert "Sur les 3 questions communes : 100% → 33%" in report
+    assert "| casse | 1/1 | 0/1 | MOINS BIEN |  |" in report
+    assert "| critere | 1/1 | 0/1 | MOINS BIEN | question ou critères modifiés |" in report
+    assert "| stable |" not in report
+
+
+def test_comparison_says_when_the_version_is_unknown_or_mixed() -> None:
+    old = [RunResult("c", (), (), True, 1.0, 1)]
+    mixed = [replace(old[0], model="a"), replace(old[0], model="b")]
+    known = [replace(old[0], model="granite", think=False, prompt="v1", code="abc", commit="123")]
+
+    report = comparison_report({"vieux": old, "melange": mixed, "neuf": known})
+
+    assert "- vieux : version non enregistrée" in report
+    assert "- melange : plusieurs versions mélangées" in report
+    assert "- neuf : granite (sans réflexion), v1, code abc, commit 123" in report
+
+
+def test_code_hash_follows_the_agent_code_only(tmp_path: Path) -> None:
+    for folder in ("core", "harness", "ui"):
+        (tmp_path / folder).mkdir()
+        (tmp_path / folder / "a.py").write_text("x = 1", encoding="utf-8")
+    start = code_hash(tmp_path)
+
+    (tmp_path / "ui" / "a.py").write_text("x = 2", encoding="utf-8")
+    assert code_hash(tmp_path) == start
+    (tmp_path / "harness" / "a.py").write_text("x = 2", encoding="utf-8")
+    assert code_hash(tmp_path) != start

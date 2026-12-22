@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Modifié (mesures fiables)
+- Évaluation : chaque exécution enregistre le modèle, la réflexion, le prompt, l'empreinte du code, le commit et l'empreinte de la question. `--save` refuse de reprendre un fichier d'une autre version.
+- `--compare` : résultat sur les questions communes, et liste des questions qui ont changé.
+- Sans `.env`, le chef est `granite4.2:3b` sans réflexion (ADR 0005), au lieu de `qwen3:4b` avec réflexion.
+
 ### Corrigé (textes longs)
 - Évaluation : `long-01` vérifie qu'un total en fin de long fichier est trouvé ; chaque question a ses propres outils, comme une requête de l'API.
 - `read_file` lit un long fichier par parties (`part`), comme `read_document` : la fin était illisible au-delà de 4 000 caractères. `part` n'est montré au modèle qu'après la lecture d'un long fichier : toujours visible, il gênait granite.
@@ -49,6 +54,7 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 - ADR 0005 (amendement) : `granite4.2:3b` devient le chef.
 
 ### Limites connues
+- Failles connues sans correctif au 22/12/2026 : `orjson` 3.13.0 (4, apporté par Gradio) et `pillow` 13.0.0 (1). Garder l'interface en local, ne pas ouvrir de documents d'origine inconnue.
 - Un chiffre inventé puis passé dans la calculatrice (`742*1`) est considéré comme sourcé.
 - Un chiffre réel mais périmé ou mal attribué passe le contrôle d'ancrage (granite : 2,5 % de septembre au lieu de 2,75 % de décembre).
 - Langue : avec granite, une question en anglais peut recevoir une réponse en français. `system.v3` corrigeait la langue mais faisait choisir un taux périmé (3 fois sur 3) : le prompt actif reste `system.v1`.

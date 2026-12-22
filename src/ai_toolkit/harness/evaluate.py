@@ -1,6 +1,6 @@
 """Évaluation du routage de l'agent sur des questions synthétiques.
 
-Lancer : `uv run python -m ai_toolkit.harness.evaluate --model qwen3:4b --runs 1`
+Lancer : `uv run python -m ai_toolkit.harness.evaluate --runs 1`
 (le rapport sort sur la sortie standard, la progression sur la sortie d'erreur).
 
 Non-régression : `--runs 3 --min-pass-hat 0.9` renvoie le code 1 si moins de 90 % des questions
@@ -10,15 +10,19 @@ Avec des serveurs MCP : `--mcp-config mcp.json --extra-cases <fichier>` ajoute l
 questions qui les concernent.
 
 Machine fragile : `--save eval/reports/x.jsonl` enregistre chaque exécution tout de suite ; relancer
-la même commande reprend là où elle s'était arrêtée. `--pause 20` laisse refroidir entre deux.
-Comparer : `--compare a.jsonl b.jsonl c.jsonl` affiche un tableau, une ligne par modèle.
+la même commande reprend là où elle s'était arrêtée, sauf si le modèle, le prompt, le code ou les
+questions ont changé. `--pause 20` laisse refroidir entre deux.
+Comparer : `--compare avant.jsonl apres.jsonl` affiche un tableau et les questions qui ont changé.
 """
 
 import argparse
 import json
+import shutil
+import subprocess
 import sys
 from collections.abc import Sequence
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 
 from ai_toolkit.core.llm.config import LLMSettings, build_agent_llm
@@ -26,6 +30,8 @@ from ai_toolkit.core.ports.agent import ToolCallingLLM
 from ai_toolkit.eval.routing import (
     RoutingCase,
     RunResult,
+    case_hash,
+    code_hash,
     comparison_report,
     load_results,
     markdown_report,
@@ -44,6 +50,18 @@ DATA = Path(__file__).parent / "eval_data"
 def load_cases(path: Path = DATA / "routing.json") -> list[RoutingCase]:
     text = path.read_text(encoding="utf-8")
     return [RoutingCase.model_validate(case) for case in json.loads(text)]
+
+
+def current_commit() -> str:
+    """Le commit actuel, avec « + » si des fichiers suivis sont modifiés ; vide sans git."""
+    git = shutil.which("git")
+    if git is None:
+        return ""
+    command = [git, "describe", "--always", "--exclude=*", "--dirty=+"]
+    done = subprocess.run(  # noqa: S603 : commande fixe, sans shell
+        command, cwd=DATA, capture_output=True, text=True, check=False
+    )
+    return done.stdout.strip() if done.returncode == 0 else ""
 
 
 def ratio(text: str) -> float:
@@ -120,12 +138,30 @@ def evaluate(
             return 2
     print(f"{len(cases)} questions x {args.runs} exécution(s)", file=sys.stderr)
 
-    ids = {case.id for case in cases}
+    hashes = {case.id: case_hash(case) for case in cases}
+    code = code_hash(DATA.parent.parent)
+    origin = (settings.ollama_agent_model, settings.ollama_agent_think, PROMPT_VERSION, code)
+    commit = current_commit() if args.save else ""
+
+    def record(result: RunResult) -> None:
+        model, think, prompt, _ = origin
+        stamped = replace(result, model=model, think=think, prompt=prompt, code=code)
+        save_result(args.save, replace(stamped, commit=commit, case_hash=hashes[result.case_id]))
+
     previous: list[RunResult] = []
     if args.save and args.save.exists():
-        previous = [r for r in load_results(args.save) if r.case_id in ids and r.run <= args.runs]
+        saved = load_results(args.save)
+        if any(
+            r.origin != origin or r.case_hash != hashes.get(r.case_id, r.case_hash) for r in saved
+        ):
+            print(
+                f"Refusé : {args.save} contient des mesures d'une autre version (modèle, "
+                "réflexion, prompt, code ou questions). Choisir un autre nom pour --save.",
+                file=sys.stderr,
+            )
+            return 2
+        previous = [r for r in saved if r.case_id in hashes and r.run <= args.runs]
         print(f"Reprise : {len(previous)} exécution(s) déjà faites", file=sys.stderr)
-    save = args.save
     new = run_routing(
         cases,
         # Des outils neufs par question, comme une requête de l'API : rien n'est partagé.
@@ -133,7 +169,7 @@ def evaluate(
         runs=args.runs,
         progress=lambda line: print(line, file=sys.stderr),
         done={(r.case_id, r.run) for r in previous},
-        on_result=(lambda result: save_result(save, result)) if save else None,
+        on_result=record if args.save else None,
         pause=args.pause,
     )
     results = previous + new

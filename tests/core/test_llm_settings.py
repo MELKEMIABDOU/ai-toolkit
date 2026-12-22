@@ -49,3 +49,15 @@ def test_gpu_layers_and_threads_come_from_the_environment(monkeypatch: pytest.Mo
     settings = LLMSettings()
 
     assert (settings.ollama_num_gpu, settings.ollama_num_thread) == (16, 4)
+
+
+def test_default_agent_model_is_the_one_of_adr_0005(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # sans .env, comme un clone neuf
+    for name in ("OLLAMA_AGENT_MODEL", "OLLAMA_AGENT_THINK"):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = LLMSettings()
+
+    assert (settings.ollama_agent_model, settings.ollama_agent_think) == ("granite4.2:3b", False)

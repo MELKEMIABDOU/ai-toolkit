@@ -19,10 +19,10 @@ class LLMSettings(BaseSettings):
     llm_max_attempts: int = 2
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3:8b"  # extraction (étape 1 : 98 %)
-    # Chef de l'agent : qwen3:8b ne rend aucun appel d'outil sous Ollama 0.32 (0/4), qwen3:4b 4/4.
-    ollama_agent_model: str = "qwen3:4b"
+    # Chef de l'agent : choix mesuré de l'ADR 0005, sans réflexion.
+    ollama_agent_model: str = "granite4.2:3b"
     ollama_num_ctx: int = 8192
-    ollama_agent_think: bool = True
+    ollama_agent_think: bool = False
     # Contrôle de la charge : couches sur la carte graphique (0 = tout sur le processeur) et
     # cœurs du processeur. None : Ollama décide (tout sur la carte si le modèle y tient).
     ollama_num_gpu: int | None = None
