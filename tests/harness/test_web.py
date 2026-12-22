@@ -1,6 +1,7 @@
 """Recherche web : un faux moteur et de fausses pages (httpx.MockTransport), sans réseau."""
 
 import json
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -21,7 +22,9 @@ from ai_toolkit.harness.web import (
     is_trusted,
     load_trusted_domains,
     make_web_tools,
+    newest_first,
     provider_from_settings,
+    with_current_month,
     with_sources,
 )
 
@@ -246,10 +249,63 @@ def test_search_reads_the_best_page_itself_and_records_the_source() -> None:
     output = search.func(SearchArgs(query="taux BCE"))
     message = AgentMessage("tool", output, name="web_search")
 
-    assert "1. Titre" in output and "Page du résultat le plus pertinent" in output
+    assert "1. Titre" in output and "Page du résultat 1 (déjà lue" in output
     assert "ne la relis pas avec read_web_page" in output
     assert f"Source : {ARTICLE}" in output and "Taux de la BCE" in output
     assert with_sources("2 %.", [message]).endswith(f"Sources :\n- {ARTICLE}")
+
+
+def test_the_newest_result_comes_first_and_undated_ones_keep_their_place() -> None:
+    old = SearchResult("ancien", "u1", "", "2026-09-10")
+    undated = SearchResult("sans date", "u2", "")
+    new = SearchResult("récent", "u3", "", "Thu, 17 Dec 2026 13:15:00 GMT")  # format de Tavily
+    odd = SearchResult("date illisible", "u4", "", "hier")
+
+    assert newest_first([old, undated, new, odd]) == [new, undated, old, odd]
+    same_day = SearchResult("même jour", "u5", "", "2026-09-10T08:00:00Z")
+    assert newest_first([old, same_day]) == [old, same_day]
+
+
+@pytest.mark.parametrize(
+    ("query", "sent"),
+    [
+        ("taux directeur de la BCE", "taux directeur de la BCE décembre 2026"),
+        ("taux de la BCE septembre", "taux de la BCE septembre"),  # déjà datée : intacte
+        ("ECB rate in March 2025", "ECB rate in March 2025"),
+        ("budget 2027", "budget 2027"),
+    ],
+)
+def test_the_current_month_is_added_to_undated_searches(query: str, sent: str) -> None:
+    assert with_current_month(query, date(2026, 12, 22)) == sent
+
+
+@pytest.mark.parametrize(
+    ("query", "first"),
+    [
+        ("taux directeur actuel", "récent"),
+        ("dernière décision de la BCE", "récent"),
+        ("latest inflation rate", "récent"),
+        ("seuil de la franchise en base de TVA", "pertinent"),
+    ],
+)
+def test_results_are_sorted_by_date_only_when_asked_for_news(query: str, first: str) -> None:
+    provider = FakeSearch(
+        SearchResult("pertinent", ARTICLE, "", "2026-01-01"),
+        SearchResult("récent", ARTICLE, "", "2026-12-17"),
+    )
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: PAGES[str(r.url)]))
+    search, _ = make_web_tools(provider, DOMAINS, client=client)
+
+    assert f"1. {first}" in search.func(SearchArgs(query=query))
+
+
+def test_a_recent_result_far_down_the_list_is_not_promoted() -> None:
+    results = [SearchResult(f"T{i}", ARTICLE, "x", "2026-01-01") for i in range(3)]
+    late = SearchResult("hors sujet", ARTICLE, "x", "2026-12-20")
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: PAGES[str(r.url)]))
+    search, _ = make_web_tools(FakeSearch(*results, late), DOMAINS, client=client)
+
+    assert "hors sujet" not in search.func(search.args_model(query="taux actuel"))
 
 
 def test_search_falls_back_to_the_next_readable_page() -> None:

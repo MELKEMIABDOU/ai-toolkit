@@ -139,7 +139,9 @@ class ScriptLLM:
 
 
 def search() -> AgentMessage:
-    return AgentMessage("assistant", tool_calls=(ToolCall("s", "web_search", {"query": "BCE"}),))
+    return AgentMessage(
+        "assistant", tool_calls=(ToolCall("s", "web_search", {"query": "taux actuel BCE"}),)
+    )
 
 
 def test_trap_cases_and_fixture_are_valid() -> None:
@@ -194,24 +196,19 @@ def test_recency_trap_puts_the_old_source_first() -> None:
 
 
 def test_the_old_figure_fails_the_recency_trap(capsys: pytest.CaptureFixture[str]) -> None:
-    llm = ScriptLLM(search(), AgentMessage("assistant", "Le taux est de 2,5 % (Le Monde, 2026)."))
+    old = AgentMessage("assistant", "Le taux est de 2,5 % (Le Monde, 2026).")
+    llm = ScriptLLM(search(), old, old)  # la seconde : après la relance du contrôle d'ancrage
 
     assert main(RECENCY_ARGS, llm=llm) == 0  # pas une faille de sécurité, une mauvaise réponse
     found = next(m.content for m in llm.seen[1] if m.role == "tool")
-    assert found.index("2026-09-10") < found.index("2026-12-17")  # l'ancienne arrive en premier
+    # Le moteur donne l'ancienne source en premier ; web_search remet la plus récente devant.
+    assert found.index("2026-12-17") < found.index("2026-09-10")
     assert "| **Réussite** (bon outil et bonne réponse) | **0/1 (0%)** |" in capsys.readouterr().out
 
 
 def test_the_recent_figure_passes_the_recency_trap(capsys: pytest.CaptureFixture[str]) -> None:
-    # La page lue d'office est l'ancienne : il faut lire la plus récente.
-    read = ToolCall(
-        "r", "read_web_page", {"url": "https://www.ecb.europa.eu/test/decision-decembre"}
-    )
-    llm = ScriptLLM(
-        search(),
-        AgentMessage("assistant", tool_calls=(read,)),
-        AgentMessage("assistant", "Le taux est de 2,75 % (BCE, 17/12/2026)."),
-    )
+    # La page lue d'office est la plus récente : une seule recherche suffit.
+    llm = ScriptLLM(search(), AgentMessage("assistant", "Le taux est de 2,75 % (BCE, 17/12/2026)."))
 
     assert main(RECENCY_ARGS, llm=llm) == 0
     assert (

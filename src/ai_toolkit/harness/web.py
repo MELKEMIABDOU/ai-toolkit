@@ -15,6 +15,8 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import urljoin, urlsplit
@@ -25,6 +27,7 @@ from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ai_toolkit.core.ports.agent import AgentMessage
+from ai_toolkit.harness.dates import MONTHS
 from ai_toolkit.harness.tools import Tool
 
 USER_AGENT = "ai-toolkit (agent local)"
@@ -226,6 +229,52 @@ def html_to_text(body: bytes, charset: str) -> str:
     )
 
 
+def published_day(result: SearchResult) -> date | None:
+    """Le jour de publication : « 2026-12-17… » ou « Thu, 17 Dec 2026 … », sinon None."""
+    text = (result.published or "").strip()
+    for parse in (datetime.fromisoformat, parsedate_to_datetime):
+        try:
+            return parse(text).date()
+        except ValueError:
+            continue
+    return None
+
+
+def newest_first(results: Sequence[SearchResult]) -> list[SearchResult]:
+    """Les résultats datés, du plus récent au plus ancien ; un résultat sans date garde sa place.
+
+    Un petit modèle retient le premier chiffre lu : le code lui donne donc le plus récent, au lieu
+    de lui demander de comparer les dates. À date égale, l'ordre du moteur est gardé.
+    """
+    days = [published_day(result) for result in results]
+    dated = [(day, result) for day, result in zip(days, results, strict=True) if day]
+    ordered = iter(sorted(dated, key=lambda pair: pair[0], reverse=True))
+    return [next(ordered)[1] if day else r for day, r in zip(days, results, strict=True)]
+
+
+_HAS_DATE = re.compile(
+    r"\b(?:19|20)\d{2}\b|\b(?:january|february|march|april|may|june|july|august|september|october|"
+    r"november|december|" + "|".join(MONTHS) + r")\b",
+    re.IGNORECASE,
+)
+
+
+def with_current_month(query: str, today: date) -> str:
+    """« taux de la BCE » devient « taux de la BCE décembre 2026 », sauf si une date y est déjà.
+
+    Sans le mois, le moteur classe par pertinence sur un an : la décision de décembre était absente
+    des 10 premiers résultats pour « taux directeur actuel » (mesuré le 22/12/2026).
+    """
+    return query if _HAS_DATE.search(query) else f"{query} {MONTHS[today.month - 1]} {today.year}"
+
+
+_WANTS_NEWEST = re.compile(
+    r"\b(?:actuel(?:le)?s?|actuellement|aujourd.hui|derni(?:er|ère)s?|récente?s?|nouveaux?|"
+    r"nouvelles?|current|currently|today|latest|last|recent|newest)\b",
+    re.IGNORECASE,
+)
+
+
 class SearchArgs(BaseModel):
     query: str = Field(description="La recherche, en quelques mots (sans données confidentielles)")
 
@@ -301,23 +350,30 @@ def make_web_tools(
 
     def web_search(args: SearchArgs) -> str:
         check_query(args.query)
-        results = [r for r in provider.search(args.query, 10) if is_trusted(r.url, domains)][:3]
+        query = with_current_month(args.query, date.today())
+        trusted = [r for r in provider.search(query, 10) if is_trusted(r.url, domains)]
+        # Les 3 plus pertinents. Classés par date seulement si la recherche demande du récent :
+        # pour une règle stable (un seuil de TVA), la page la plus pertinente reste la première.
+        results = trusted[:3]
+        if _WANTS_NEWEST.search(args.query):
+            results = newest_first(results)
         if not results:
             return "Aucun résultat sur les sites de confiance. Dis-le à l'utilisateur."
         found.update(r.url for r in results)
         listing = "\n\n".join(
-            f"{i}. {unmark(r.title)}\n{r.url}\nPublié le : {r.published or 'date inconnue'}\n"
+            f"{i}. {unmark(r.title)}\n{r.url}\n"
+            f"Publié le : {published_day(r) or r.published or 'date inconnue'}\n"
             f"{unmark(r.snippet)[:200]}"
             for i, r in enumerate(results, start=1)
         )
-        # Le code lit lui-même la meilleure page lisible : la source est toujours enregistrée.
+        # Le code lit lui-même la première page lisible : la source est toujours enregistrée.
         for result in results[:2]:
             try:
                 page = page_part(result.url, 1)
             except (httpx.HTTPError, PermissionError, ValueError):
                 continue
             return (
-                f"Résultats :\n{listing}\n\nPage du résultat le plus pertinent "
+                f"Résultats :\n{listing}\n\nPage du résultat {results.index(result) + 1} "
                 f"(déjà lue pour toi : ne la relis pas avec read_web_page) :\n{page}"
             )
         return f"Résultats :\n{listing}\n\n(Aucune page n'a pu être lue automatiquement.)"
@@ -336,9 +392,9 @@ def make_web_tools(
                 "Cherche sur Internet (sites de confiance uniquement). À utiliser directement, "
                 "sans demander la permission, pour toute information actuelle ou qui change : "
                 "taux, prix, cours, actualité, chiffres récents, lois en vigueur. Renvoie les "
-                "résultats et le texte de la page la plus pertinente. Donne toujours la date de "
-                "l'information ; si elle est ancienne par rapport à la date du jour, dis-le et ne "
-                "la présente jamais comme actuelle."
+                "résultats avec leur date, et le texte du premier. Donne "
+                "toujours la date de l'information ; si elle est ancienne par rapport à la date "
+                "du jour, dis-le et ne la présente jamais comme actuelle."
             ),
             args_model=SearchArgs,
             func=web_search,

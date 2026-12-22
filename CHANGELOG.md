@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Corrigé (source la plus récente)
+- `web_search` lit la page la plus récente des 3 plus pertinentes quand la recherche demande du récent (« actuel », « dernier », « latest »…) : granite retenait un taux de septembre alors qu'une décision de décembre était dans la liste.
+- `web_search` ajoute le mois et l'année à une recherche sans date : la décision de décembre était absente des résultats.
+- Évaluation : `web-search-01` exige la vraie valeur (2,75 %, à mettre à jour après chaque décision de la BCE) ; `web-search-05` vérifie une question qui n'est pas d'actualité (seuil de TVA).
+
 ### Corrigé (contrôle d'ancrage)
 - Les montants entiers (742 €) sont vérifiés, et les montants et pourcentages le sont même si aucun outil n'a été appelé : granite inventait des prix en prétendant avoir cherché.
 - Un chiffre signalé ne sert plus de source au tour suivant ; « 1 234,50 € » correspond au 1234.5 de la calculatrice.
