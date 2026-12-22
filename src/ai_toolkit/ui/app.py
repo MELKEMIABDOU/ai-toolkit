@@ -40,6 +40,13 @@ def text_of(content: Any) -> str:
     return str(content["text"]) if content.get("type") == "text" else ""  # fichier : ignoré
 
 
+def has_file(content: Any) -> bool:
+    """Vrai si un message Gradio contient un fichier joint."""
+    if isinstance(content, list):
+        return any(map(has_file, content))
+    return isinstance(content, dict) and (content.get("type") == "file" or "path" in content)
+
+
 def api_history(messages: list[dict[str, Any]]) -> list[dict[str, str]]:
     """Questions et réponses seulement : ni fichiers, ni détails des outils, ni erreurs."""
     turns = []
@@ -89,7 +96,11 @@ def ask(
                 files=[("files", (path.name, path.read_bytes())) for path in files],
             )
         else:
-            response = client.post("/chat", json={"message": question, "history": history})
+            # Une réponse précédente peut citer un fichier joint : le web reste coupé.
+            private = any(has_file(m["content"]) for m in messages)
+            response = client.post(
+                "/chat", json={"message": question, "history": history, "private": private}
+            )
     except httpx.HTTPError as exc:
         return failure(f"L'API ne répond pas ({type(exc).__name__}).")
     if response.is_error:
@@ -112,7 +123,8 @@ def build_ui(client: httpx.Client, model: str) -> gr.Blocks:
         title="ai-toolkit : test local",
         description=(
             f"Modèle : {model}. Un fichier joint n'est lisible que pour la question où il est "
-            "joint : joignez-le de nouveau pour une question de suivi."
+            "joint : joignez-le de nouveau pour une question de suivi. Dès qu'un fichier est "
+            "joint, la recherche web est coupée pour toute la conversation."
         ),
         api_visibility="private",
         concurrency_limit=1,  # une question à la fois : ménage le GPU

@@ -2,12 +2,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
 from ai_toolkit.api.app import create_app
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
-from ai_toolkit.ui.app import HOST, api_history, ask, build_ui, mount_ui
+from ai_toolkit.ui.app import HOST, api_history, ask, build_ui, has_file, mount_ui
 
 
 class ScriptedLLM:
@@ -48,6 +49,24 @@ def test_an_attached_file_reaches_the_agent(tmp_path: Path) -> None:
 
     assert ask(api_client(llm), message, [])[-1].content == "Mardi."
     assert "Livraison mardi." in llm.seen[1][-1].content
+
+
+def test_the_web_stays_off_after_an_attached_file() -> None:
+    sent: list[dict[str, Any]] = []
+
+    class Client:
+        def post(self, url: str, json: dict[str, Any]) -> httpx.Response:
+            sent.append(json)
+            raise httpx.ConnectError("arrêt du test")
+
+    client: Any = Client()
+    with_file = [{"role": "user", "content": [{"type": "file", "file": {"path": "a.pdf"}}]}]
+
+    ask(client, {"text": "Et la remise ?"}, with_file)
+    ask(client, {"text": "Bonjour"}, [{"role": "user", "content": "Salut"}])
+
+    assert [body["private"] for body in sent] == [True, False]
+    assert has_file({"path": "a.pdf"}) and not has_file([{"type": "text", "text": "x"}])
 
 
 def test_history_keeps_only_questions_and_answers() -> None:

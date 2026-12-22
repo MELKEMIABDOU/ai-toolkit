@@ -16,6 +16,7 @@ from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, ToolCallingLLM
 from ai_toolkit.harness.capabilities import (
     BUILTIN,
+    PRIVATE_ALLOWED,
     Assembly,
     Capability,
     Context,
@@ -30,6 +31,11 @@ from ai_toolkit.harness.web import with_sources
 MAX_CHARS = 4000  # une requête trop longue est refusée avant d'arriver au modèle
 MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 Mo par fichier
+NO_NETWORK_NOTE = (
+    "\n\nRecherche web coupée : la conversation contient des fichiers privés. Si la question "
+    "demande une information d'Internet, dis à l'utilisateur d'ouvrir une nouvelle conversation "
+    "sans fichier."
+)
 
 
 class Turn(BaseModel):
@@ -43,6 +49,9 @@ History = Annotated[list[Turn], Field(max_length=20)]
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=MAX_CHARS)
     history: History = []
+    # À mettre à true si l'historique parle de fichiers joints : l'API ne garde pas la conversation,
+    # elle ne peut pas le savoir seule.
+    private: bool = False
 
 
 class ToolCallOut(BaseModel):
@@ -127,7 +136,12 @@ def create_app(
     @app.post("/chat")
     def chat(request: ChatRequest) -> ChatResponse:
         # `def` et pas `async def` : FastAPI lance cet appel bloquant dans un fil à part.
-        return answer(request.message, request.history, assemble(capabilities, Context()).registry)
+        if not request.private:
+            registry = assemble(capabilities, Context()).registry
+            return answer(request.message, request.history, registry)
+        assembly = assemble(capabilities, Context(), PRIVATE_ALLOWED)
+        note = NO_NETWORK_NOTE if assembly.refused else ""
+        return answer(request.message + note, request.history, assembly.registry)
 
     @app.post("/chat/files")
     def chat_with_files(
@@ -135,7 +149,7 @@ def create_app(
         files: Annotated[list[UploadFile], File()],
         history: Annotated[str, Form()] = "[]",
     ) -> ChatResponse:
-        """Comme `/chat`, avec des fichiers joints de n'importe quel type."""
+        """Comme `/chat`, avec des fichiers joints de n'importe quel type, et sans réseau."""
         try:
             turns = TypeAdapter(History).validate_json(history)
         except ValidationError as exc:
@@ -143,9 +157,10 @@ def create_app(
         # Un dossier par requête, supprimé à la fin, même en cas d'erreur.
         with tempfile.TemporaryDirectory(prefix="ai-toolkit-") as tmp:
             folder = Path(tmp)
-            assembly = assemble(capabilities, Context(files_dir=folder))
+            assembly = assemble(capabilities, Context(files_dir=folder), PRIVATE_ALLOWED)
             lines = save_uploads(files, folder, assembly)
             note = "\n\nFichiers joints (dans ton dossier de travail) :\n" + "\n".join(lines)
+            note += NO_NETWORK_NOTE if assembly.refused else ""
             return answer(message + note, turns, assembly.registry)
 
     return app

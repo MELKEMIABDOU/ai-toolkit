@@ -284,6 +284,10 @@ class ReadPageArgs(BaseModel):
     part: int = Field(default=1, ge=1, description="Partie à lire (1 pour commencer)")
 
 
+def make_client() -> httpx.Client:
+    return httpx.Client(timeout=15.0, headers={"User-Agent": USER_AGENT})
+
+
 def make_web_tools(
     provider: SearchProvider,
     domains: frozenset[str],
@@ -293,7 +297,7 @@ def make_web_tools(
     part_chars: int = 2_500,  # une partie + la liste des résultats tiennent dans 4 000 car.
     max_bytes: int = 2_000_000,
 ) -> list[Tool]:
-    http = client or httpx.Client(timeout=15.0, headers={"User-Agent": USER_AGENT})
+    http = client or make_client()
     found: set[str] = set()  # adresses données par web_search : les seules lisibles
     pages: dict[str, str] = {}  # adresse -> texte (déjà téléchargé)
 

@@ -21,6 +21,7 @@ from ai_toolkit.harness.web import (
     SearchResult,
     WebSettings,
     load_trusted_domains,
+    make_client,
     make_web_tools,
     provider_from_settings,
 )
@@ -29,6 +30,8 @@ from ai_toolkit.harness.web import (
 # (envoyer, créer, supprimer). Les actions ne sont pas autorisées par défaut.
 Permission = Literal["read_files", "network", "actions"]
 DEFAULT_ALLOWED: frozenset[Permission] = frozenset({"read_files", "network"})
+# Avec des fichiers privés : pas de réseau, sinon leur contenu pourrait partir dans une recherche.
+PRIVATE_ALLOWED: frozenset[Permission] = frozenset({"read_files"})
 
 
 @dataclass(frozen=True)
@@ -136,12 +139,16 @@ BUILTIN: tuple[Capability, ...] = (CALCULATOR, FILES, DOCUMENTS)
 def web_capability(
     provider: SearchProvider, domains: frozenset[str], client: httpx.Client | None = None
 ) -> Capability:
-    """Recherche web fiable : à brancher seulement si un moteur est configuré (clé Brave)."""
-    tools = make_web_tools(provider, domains, client=client)
+    """Recherche web fiable : à brancher seulement si un moteur est configuré.
+
+    Les outils sont créés à chaque assemblage : dans l'API, une requête ne voit ni les adresses ni
+    les pages d'une autre. Seul le client HTTP (ses connexions) est partagé.
+    """
+    http = client or make_client()
     return Capability(
         "web",
         "Chercher et lire des pages web, uniquement sur des sites de confiance.",
-        lambda _: tools,
+        lambda _: make_web_tools(provider, domains, client=http),
         permissions=frozenset({"network"}),
     )
 

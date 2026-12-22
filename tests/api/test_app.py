@@ -1,22 +1,26 @@
 from collections.abc import Sequence
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
 from ai_toolkit.api.app import create_app
 from ai_toolkit.core.llm.http import ProviderError
 from ai_toolkit.core.ports.agent import AgentMessage, LLMReply, ToolCall, ToolSpec
-from ai_toolkit.harness.capabilities import BUILTIN, Capability, Context
+from ai_toolkit.harness.capabilities import BUILTIN, Capability, Context, web_capability
 from ai_toolkit.harness.tools import Tool
+from ai_toolkit.harness.web import SearchResult
 
 
 class ScriptedLLM:
     def __init__(self, *replies: AgentMessage) -> None:
         self.replies = list(replies)
         self.seen: list[list[AgentMessage]] = []
+        self.tools: list[set[str]] = []  # les outils proposés à chaque appel
 
     def reply(self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]) -> LLMReply:
         self.seen.append(list(messages))
+        self.tools.append({tool.name for tool in tools})
         return LLMReply(self.replies.pop(0), input_tokens=100, output_tokens=10)
 
 
@@ -148,3 +152,65 @@ def test_agent_is_told_when_no_tool_reads_a_file() -> None:
 
     note = llm.seen[0][-1].content
     assert "- photo.png (image/png, 4 octets) : aucun outil ne sait lire ce type" in note
+
+
+class OnePage:
+    """Moteur de recherche factice, et le site qu'il trouve."""
+
+    url = "https://www.lemonde.fr/article"
+
+    def __init__(self) -> None:
+        self.queries: list[str] = []
+
+    def search(self, query: str, count: int) -> list[SearchResult]:
+        self.queries.append(query)
+        return [SearchResult("Titre", self.url, "Extrait", None)]
+
+
+def web_client(llm: ScriptedLLM, engine: OnePage) -> TestClient:
+    def site(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        return httpx.Response(200, text="<p>Page</p>", headers={"content-type": "text/html"})
+
+    http = httpx.Client(transport=httpx.MockTransport(site))
+    web = web_capability(engine, frozenset({"lemonde.fr"}), client=http)
+    return TestClient(create_app(llm, [*BUILTIN, web]))
+
+
+def test_the_web_is_off_when_the_conversation_has_private_files() -> None:
+    # Même si le modèle demande la recherche, rien ne part : l'outil n'existe pas.
+    leak = ToolCall("c1", "web_search", {"query": "contrat Dupont remise 18 pourcent"})
+    leaking = [AgentMessage("assistant", tool_calls=(leak,)), AgentMessage("assistant", "Fini.")]
+    done = AgentMessage("assistant", "Bonjour.")
+    llm, engine = ScriptedLLM(*leaking, *leaking, done), OnePage()
+    client = web_client(llm, engine)
+
+    contract = {"files": ("contrat.txt", b"Remise 18 %", "text/plain")}
+    assert client.post("/chat/files", data={"message": "?"}, files=contract).status_code == 200
+    assert client.post("/chat", json={"message": "?", "private": True}).status_code == 200
+    assert engine.queries == []
+    assert all("web_search" not in names for names in llm.tools)
+    assert all("Recherche web coupée" in seen[-1].content for seen in (llm.seen[0], llm.seen[2]))
+
+    client.post("/chat", json={"message": "Bonjour"})
+    assert "web_search" in llm.tools[-1]  # sans fichier, le web reste disponible
+    assert "Recherche web coupée" not in llm.seen[-1][-1].content
+
+
+def test_a_request_cannot_read_a_page_found_by_another() -> None:
+    search = ToolCall("c1", "web_search", {"query": "taux"})
+    read = ToolCall("c2", "read_web_page", {"url": OnePage.url})
+    llm = ScriptedLLM(
+        AgentMessage("assistant", tool_calls=(search,)),
+        AgentMessage("assistant", "Trouvé."),
+        AgentMessage("assistant", tool_calls=(read,)),
+        AgentMessage("assistant", "Refusé."),
+    )
+    client = web_client(llm, OnePage())
+
+    client.post("/chat", json={"message": "Cherche"})
+    client.post("/chat", json={"message": "Lis"})
+
+    assert "Page" in llm.seen[1][-1].content
+    assert "Adresse inconnue" in llm.seen[3][-1].content

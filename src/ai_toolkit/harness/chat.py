@@ -91,6 +91,11 @@ def main(argv: Sequence[str] | None = None, llm: ToolCallingLLM | None = None) -
                 print("Erreur : --web demande TAVILY_API_KEY ou BRAVE_API_KEY dans .env")
                 return
             extra.append(web)
+            if args.root:
+                print(
+                    "Attention : --root et --web ensemble. Le contenu d'un fichier peut partir "
+                    "dans une recherche : pas de document confidentiel."
+                )
         try:
             registry = build_registry(args.root, extra)
         except RuntimeError as exc:  # un serveur MCP qui ne démarre pas

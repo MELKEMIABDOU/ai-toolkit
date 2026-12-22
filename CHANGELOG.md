@@ -6,6 +6,11 @@ versionnage : [SemVer](https://semver.org/lang/fr/).
 
 ## [Unreleased]
 
+### Sécurité (données privées)
+- API : avec un fichier joint, les capacités réseau sont coupées, pour que le contenu d'un document ne parte pas dans une recherche. `private: true` fait de même sur `/chat` ; l'interface l'envoie dès qu'un fichier a été joint dans la conversation.
+- Les adresses et les pages web ne sont plus partagées entre les requêtes de l'API.
+- `chat` avertit quand `--root` et `--web` sont utilisés ensemble.
+
 ### Corrigé (sorties de la boucle)
 - À une limite (étapes, tokens), la dernière réponse passe aussi le contrôle d'ancrage : un prix inventé y passait sans avertissement.
 - Après 3 échecs d'outils, le modèle répond avec ce qu'il sait ; l'erreur interne n'est plus montrée à l'utilisateur (elle reste dans le journal).
